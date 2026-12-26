@@ -1,5 +1,5 @@
 import { CFG } from './config.js';
-import { play, duck, music, musicRate } from './audio.js';
+import { play, duck, music, musicRate, tense } from './audio.js';
 
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = a => a[Math.floor(Math.random() * a.length)];
 const HOME_X = -.28, BALL_X = .02, HAND_Z = -.5;
@@ -10,15 +10,18 @@ const WIND = {
   straight: { uz: 0, rz: -1.55, lz: 1.5, uy: -.3, hy: -.4, er: .1, el: .1, c: .3, sp: .2 },
   arch: { uz: .5, rz: -1.45, lz: 1.5, ux: -.12, uy: -.25, hy: -.35, er: .1, el: .1, c: .45, sp: .2 },
   low: { uz: -.5, rz: -1.75, lz: 1.35, ux: -.05, uy: -.3, hy: -.4, er: .1, el: .1, c: .3, sp: .2 },
+  spin: { uz: 0, rx: -1.15, rz: -.95, er: 1.9, lx: -1.35, lz: -.35, el: .9, uy: -.75, hy: -.55, c: .4, sp: .22 }, // ひじを曲げ、体を大きくひねる
 };
+WIND.rear = WIND.straight;
 
 // 投げる瞬間。足 → 腰 → 肩 → ひじ → 手首の順に力が伝わる
 const WHIP = {
-  straight: { rx: -1.75, rz: -.75, er: .75, wr: -.5 }, arch: { rx: -1.15, rz: -.25, er: .35, wr: .4 }, low: { rx: -2.1, rz: -.5, er: .7, wr: -.6 },
+  straight: { rx: -1.75, rz: -.75, er: .75, wr: -.5 }, arch: { rx: -1.15, rz: -.25, er: .35, wr: .4 }, low: { rx: -2.1, rz: -.5, er: .7, wr: -.6 }, spin: { rx: -1.35, rz: -1.2, er: .35, wr: .9 },
 };
+WHIP.rear = WHIP.straight;
 
 // 立つ場所 [x, z]
-const OPP_SLOT = [[0, -8.7], [-1.5, -7.2], [1.55, -7.4], [-2.1, -9.9], [2, -10.1]], IN_SLOT = [[1.2, -2.4], [-1.5, -2.5], [1.05, -3.5], [-1.3, -3.6]], OUT_SLOT = [[-.8, -12.9], [.9, -12.9], [-2.4, -12.8], [2.5, -12.8], [0, -13.2]], PARTY = [[-1.05, -1], [.5, -1.15], [-1.5, -2], [1, -2.2]];
+const OPP_SLOT = [[0, -8.7], [-1.5, -7.2], [1.55, -7.4], [-2.1, -9.9], [2, -10.1]], IN_SLOT = [[1.2, -2.4], [-1.5, -2.5], [1.05, -3.5], [-1.3, -3.6]], OUT_SLOT = [[-.8, -12.9], [.9, -12.9], [-2.4, -12.8], [2.5, -12.8], [0, -13.2]], REAR_SLOT = [[-1.7, 5.2], [2.3, 5.3], [-2.9, 4.8], [3.3, 4.7], [-.6, 5.9]], PARTY = [[-1.05, -1], [.5, -1.15], [-1.5, -2], [1, -2.2]];
 
 export class Game {
   constructor(world, ui) {
@@ -26,6 +29,7 @@ export class Game {
     const V = () => new world.T.Vector3(); this.v = V(); this.a = V(); this.p0 = V(); this.end = V(); this.from = V(); this.vel = V(); this.eye = V(); this.camP = V().set(0, 3.3, 5); this.look = V();
     const actor = (kid, team, i) => ({ kid, team, i, slot: [0, 0], path: [], run: 0, ph: i * 1.7, out: false, yaw: 0 });
     this.mates = world.mates.map((k, i) => actor(k, 'me', i)); this.opps = world.opps.map((k, i) => actor(k, 'opp', i));
+    this.rear = actor(world.rear, 'opp', 5);
     this.home();
   }
   // ---- 人数 ----
@@ -36,25 +40,29 @@ export class Game {
   lineup() {
     this.self = this.mates[0]; this.lost = false; this.thrower = this.hitOpp = this.comer = this.shooter = this.target = null;
     const put = (a, [x, z], yaw) => { a.slot = [x, z]; a.path = []; a.run = 0; a.yaw = yaw; a.kid.show(true); a.kid.ik = {}; a.kid.target = {}; a.kid.root.position.set(x, 0, z); a.kid.root.rotation.y = yaw; a.kid.pose(1); };
-    this.mates.forEach((a, i) => { a.out = i > 0; if (i) put(a, OUT_SLOT[i - 1], 0); }); this.opps.forEach((a, i) => { a.out = false; put(a, OPP_SLOT[i], 0); });
+    this.mates.forEach((a, i) => { a.out = i > 0; if (i) put(a, OUT_SLOT[i - 1], 0); }); this.opps.forEach((a, i) => { a.out = a.back = false; put(a, OPP_SLOT[i], 0); });
+    this.rear.out = this.rear.back = true; put(this.rear, [.55, CFG.REAR_Z], Math.PI); this.back = false; this.w.man.visible = false;
   }
-  home() { this.state = 'idle'; this.w.spot.visible = this.w.ring.visible = false; this.resetMe(); this.cut = null; this.free = false; this.settled = false; this.w.ball.visible = true; this.lineup(); }
+  home() { this.state = 'idle'; this.w.spot.visible = this.w.ring.visible = false; this.resetMe(); this.cut = null; this.free = false; this.settled = false; this.w.ball.visible = true; this.lineup(); this.solitude(false); }
   resetMe() { this.mode = 'stand'; this.modeAt = -9; this.pressAt = null; this.lock = 0; this.slide = 0; this.mx = HOME_X; }
   start() {
-    this.resetMe(); this.lineup(); this.cut = null; this.n = 0; this.caught = 0; this.hits = 0; this.log = []; this.streak = 0; this.best = 0; this.solo = 0; this.clock = CFG.TIME; this.shown = -1; this.result = null;
+    this.resetMe(); this.lineup(); this.cut = null; this.n = 0; this.caught = 0; this.hits = 0; this.log = []; this.streak = 0; this.best = 0; this.solo = 0; this.clock = CFG.TIME; this.shown = -1; this.result = null; this.lastRear = -9; this.rears = this.spins = 0; this.beat = .9;
     this.ui.hud(this); this.ui.time(CFG.TIME); this.ui.hint(null); music(true); musicRate(1); play('whistle'); this.w.ball.position.set(HOME_X, .9, .2); this.toReady(.35);
   }
   // 次の1球を決める
   next() {
     const n = this.n, R = CFG.TYPE_RATE; let type = 'straight', fake = null, wind = 1, pace = CFG.EASY_PACE[n] ?? pick(CFG.PACE_VARY);
-    if (n >= CFG.EASY_PACE.length) { const r = Math.random(); type = r < R.straight ? 'straight' : r < R.straight + R.arch ? 'arch' : 'low'; }
+    if (n >= CFG.EASY_PACE.length) { const r = Math.random(); type = r < R.straight ? 'straight' : r < R.straight + R.arch ? 'arch' : r < R.straight + R.arch + R.low ? 'low' : n >= CFG.SPIN_FROM ? 'spin' : 'arch'; }
+    const speed = Math.max(.72, 1 - CFG.SPEED_UP * n);
+    if (n >= CFG.REAR_FROM && this.lastRear < n - 1 && (Math.random() < CFG.REAR_RATE || (n >= CFG.REAR_BY && !this.rears))) { this.lastRear = n; return { type: 'arch', rear: true, wind: CFG.REAR_LOB, pace: this.rears++ ? speed : CFG.REAR_FIRST }; }
     if (n >= CFG.VARY_FROM) wind = pick(CFG.WIND_VARY);
     if (n >= CFG.FAKE_FROM && Math.random() < CFG.FAKE_RATE) { fake = pick(['straight', 'arch', 'low'].filter(k => k !== type)); wind = CFG.FAKE_WIND; }
-    return { type, fake, wind: CFG.WINDUP * wind, pace: pace * Math.max(.72, 1 - CFG.SPEED_UP * n) };
+    if (type === 'spin' && !this.spins++) pace = CFG.SPIN_FIRST;
+    return { type, fake, curve: pick([-1, 1]), wind: CFG.WINDUP * wind, pace: pace * speed };
   }
   toReady(extra = 0) {
     const b = this.w.ball, c = this.alive.filter(a => !a.path.length && a !== this.thrower); this.thrower = c.length ? pick(c) : this.alive[0];
-    this.free = false; this.cut = this.hitOpp = this.comer = this.target = null; if (!b.visible) b.position.set(pick([-.8, .8]), .6, 5.4); b.position.z = Math.max(-13, b.position.z); b.visible = true; this.from.copy(b.position); this.go('ready', extra);
+    this.back = false; this.free = false; this.cut = this.hitOpp = this.comer = this.target = null; if (!b.visible) b.position.set(pick([-.8, .8]), .6, 5.4); b.position.z = Math.max(-13, b.position.z); b.visible = true; this.from.copy(b.position); this.go('ready', extra);
   }
   go(s, extra = 0) { this.state = s; this.at = this.t; this.extra = extra; }
   get el() { return this.t - this.at; }
@@ -84,12 +92,14 @@ export class Game {
     this.mode = 'dodge'; this.dir = d; this.modeAt = this.t; this.pressAt = null; this.lock = this.t + CFG.DODGE_LOCK;
     play('step'); this.w.dust(this.mx, .1, 5, .6);
   }
+  // 最後の1人の間だけ、心音を鳴らす
+  solitude(on) { this.alone = on; this.beat = .5; tense(on); }
   throwKey() { if (this.state === 'hold') this.throwBack(0, 0); }
 
   // ---- 受けた ----
   take(perfect) {
     const W = this.w; this.perfect = perfect; this.streak = perfect ? Math.min(99, this.streak + 1) : 0; this.best = Math.max(this.best, this.streak); const sk = perfect ? Math.min(CFG.STREAK_MAX, this.streak) - 1 : 0; this.caught++; this.mode = 'hug'; this.modeAt = this.t; this.pressAt = null; this.lock = 0; this.mx = HOME_X;
-    this.stop = perfect ? CFG.STOP_PERFECT + CFG.STREAK_STOP * sk : CFG.STOP_CATCH; duck(this.stop + (perfect ? .22 : .05)); this.shake = perfect ? 1 : .45; this.focus = perfect ? 1 : .5; this.slide = perfect ? CFG.SLIDE : CFG.SLIDE * .4;
+    this.stop = perfect ? CFG.STOP_PERFECT + CFG.STREAK_STOP * sk : CFG.STOP_CATCH; duck(this.stop + (perfect ? .22 : .05)); this.shake = perfect ? 1 : .45; this.focus = perfect ? 1 : .5; this.slide = (perfect ? CFG.SLIDE : CFG.SLIDE * .4) * (this.back ? -1 : 1); this.turn = this.back ? Math.PI : 0; this.wasBack = this.back; this.back = false;
     this.hugPose(1); W.ball.getWorldPosition(this.v); W.burst(this.v, perfect ? 2.1 + sk * .4 : 1.2);
     W.dust(HOME_X, .1, perfect ? CFG.DUST + sk * 7 : 9, perfect ? 1.35 + sk * .15 : .8);
     play(perfect ? 'catch' : 'grab'); if (sk) play('chime', .8, 2 ** ([0, 0, 4, 7, 12][sk] / 12)); buzz(perfect ? 45 : 20);
@@ -99,11 +109,11 @@ export class Game {
   }
   hugPose(k) {
     const m = this.self.kid, t = { rx: -.75, rz: .16, lx: -.75, lz: -.16, e: 1.05, ux: .16, sp: .2, c: .6, kr: -.3, kl: .3 }; m.target = t;
-    this.hugBall(0); m.root.rotation.y = Math.PI - .6; this.grip(m, true); m.pose(.05, 34); m.kick('ux', 5); m.kick('hf', -1.2);
+    this.hugBall(0); m.root.rotation.y = Math.PI - .6 + this.turn; this.grip(m, true); m.pose(.05, 34); m.kick('ux', 5); m.kick('hf', -1.2);
   }
 
   // 受けた球は胸から利き手の肩口へ。手は球に合わせて動く
-  hugBall(q) { const z = this.self.kid.root.position.z, e = q * q * (3 - 2 * q); this.w.ball.position.set(this.mx + lerp(.25, .33, e), lerp(.95, 1.32, e) + Math.sin(q * Math.PI) * .03, z + lerp(-.3, .13, e)); }
+  hugBall(q) { const z = this.self.kid.root.position.z, e = q * q * (3 - 2 * q); const c = Math.cos(this.turn), s = Math.sin(this.turn), ox = lerp(.25, .33, e), oz = lerp(-.3, .13, e); this.w.ball.position.set(this.mx + ox * c + oz * s, lerp(.95, 1.32, e) + Math.sin(q * Math.PI) * .03, z + oz * c - ox * s); }
   // 両手（または利き手）で球を持つ
   grip(kid, both) {
     const b = this.w.ball.position, a = kid.root.rotation.y, R = .15, rx = -Math.cos(a), rz = Math.sin(a), fx = Math.sin(a), fz = Math.cos(a);
@@ -146,14 +156,14 @@ export class Game {
       if (k && !this.called && el >= b) { this.called = true; this.ui.word('yell', 'big'); play('back'); this.ui.hud(this); }
       if (k && !k.path.length && !k.going && el >= b + .38) { k.going = true; const s = side(k.kid.root.position.x); k.slot = IN_SLOT[k.home]; k.path = [[s, -12.2], [s, -3.6], k.slot]; }
       if (el < c) return; if (k) k.going = false; this.called = false; this.ui.hud(this);
-      const h = this.hitOpp, s = side(h.kid.root.position.x); h.path = [[s, h.kid.root.position.z + 1], [s, 7]]; h.leave = true;
+      const h = this.hitOpp, s = side(h.kid.root.position.x); h.back = true; h.slot = REAR_SLOT[this.opps.filter(o => o.back).length - 1]; h.path = [[s, h.kid.root.position.z + 1], [s, 4.4], h.slot]; h.leave = true; // 当たった相手は、こちらの後ろの外野へ回る
     } else if (last === 'hit' || last === 'drop') {
       const d = last === 'hit' ? .16 + CFG.CUT_ME : .75; this.cut = last === 'hit' && el > .16 && el < d ? 'me' : null; if (el < d) return;
     } else if (el < (last === 'safe' ? .34 : .5)) return;
     this.cut = null;
     if (!this.alive.length || this.lost || this.clock <= 0) return this.gameOver();
     if (last === 'hit' || last === 'drop') return this.swap();
-    if (last === 'safe' && this.infield.some(a => !a.path.length)) return this.mateBall();
+    if (last === 'safe' && !this.back && this.infield.some(a => !a.path.length)) return this.mateBall();
     this.toReady();
   }
   // 自分が当てられたら、内野の味方に交代する
@@ -172,7 +182,7 @@ export class Game {
     this.result = this.mine > this.theirs ? 'win' : this.mine < this.theirs ? 'lose' : 'draw'; this.mode = 'stand'; this.go('over'); play('whistle', 1, .92); musicRate(1); if (this.result === 'win') play('back'); this.cut = null; this.shooter = null; this.w.ball.visible = false; this.resetMe();
     this.infield.forEach((a, i) => { a.path = []; const [x, z] = PARTY[i], X = x > 0 && this.w.cam.aspect > 1 ? x + 1.6 : x; a.slot = [X, z]; a.kid.root.position.set(X, 0, z); // 横長では、中央の文字とボタンをよけて立つ
       a.kid.root.rotation.y = a.yaw = 0; a.kid.ik = {}; a.kid.plant(); });
-    this.alive.forEach(a => { a.path = []; }); this.self.kid.root.rotation.y = .1; this.self.kid.root.position.set(HOME_X, 0, 0); this.self.kid.plant(); this.wasCut = true; this.snapOver = true;
+    this.opps.forEach(a => { a.path = []; a.run = 0; a.leave = false; if (a.back) { a.kid.root.position.set(a.slot[0], 0, a.slot[1]); a.kid.plant(); } }); this.back = false; this.solitude(false); this.self.kid.root.rotation.y = .1; this.self.kid.root.position.set(HOME_X, 0, 0); this.self.kid.plant(); this.wasCut = true; this.snapOver = true;
     this.ui.hud(this); this.ui.over(this);
   }
 
@@ -186,7 +196,15 @@ export class Game {
       const was = this.clock; this.clock = Math.max(0, this.clock - dt); if (!this.infield.length) this.solo += was - this.clock; const s = Math.ceil(this.clock);
       if (s !== this.shown) { this.shown = s; this.ui.time(s); if (s === CFG.HURRY) musicRate(CFG.BGM_LAST_RATE); if (s < 6 && s > 0) play('tap', .7); if (!s) play('whistle'); }
     }
+    const solo = this.active() && !this.infield.length && !this.lost; if (solo !== this.alone) this.solitude(solo);
+    if (solo && !this.cut && (this.beat -= dt) <= 0) { this.beat = lerp(CFG.HEART_FAST, CFG.HEART_SLOW, clamp(this.clock / CFG.TIME, 0, 1)); play('heart', CFG.HEART_VOL); this.ui.beat(); }
+    { const m = W.man, on = this.back && (this.state === 'pass' || this.state === 'wind' || this.state === 'fly'), o = m.material; o.opacity += ((on ? .42 : 0) - o.opacity) * Math.min(1, real * 7); m.visible = o.opacity > .01; const q = this.rear.kid.root.position; m.position.x = (q.x + HOME_X) / 2; m.position.z = q.z - 1.95; m.rotation.y = Math.atan2(q.x - HOME_X, 3.9) * .8; }
     switch (this.state) {
+      case 'pass': { // 前の相手から、頭の上を越えて外野へ
+        const q = clamp(el / CFG.REAR_PASS, 0, 1), o = this.rear.kid, z = o.root.scale.x; this.a.set(o.root.position.x, 1.25 * z, o.root.position.z - .3 * z); b.position.lerpVectors(this.p0, this.a, q); b.position.y += 4 * 2.3 * q * (1 - q); b.rotation.x += dt * 9;
+        if (q >= 1) { this.thrower = this.rear; this.type = 'rear'; this.act.wind = CFG.REAR_WIND; play('grab', .5, 1.2); this.go('wind'); }
+        break;
+      }
       case 'idle': b.position.set(HOME_X + .03, .9, .27); b.rotation.set(.3, .4, 0); break;
       case 'ready': { // 球が、次に投げる人の手へ渡る
         if (this.clock <= 0) { this.gameOver(); break; }
@@ -196,9 +214,10 @@ export class Game {
       }
       case 'wind':
         if (el > this.act.wind) {
+          if (this.act.rear && !this.back) { this.back = true; this.p0.copy(b.position); this.pressAt = null; play('whoosh', .8, .7); play('call'); this.ui.word('behind', 'big'); this.ui.hint(null); this.go('pass'); break; }
           const c = this.c = CFG.BALL[this.type]; this.p0.copy(b.position); this.dur = c.time * this.act.pace; this.T = this.t + this.dur;
-          this.end.set(BALL_X, c.y, HAND_Z); play('whoosh', 1, this.type === 'arch' ? .7 : 1.05); W.dust(this.thrower.kid.root.position.x, CFG.OPP_Z, 6, .7);
-          W.spot.visible = W.ring.visible = true; W.spot.position.x = W.ring.position.x = BALL_X; W.spot.position.z = W.ring.position.z = HAND_Z; W.spot.scale.setScalar(.3);
+          this.end.set(this.back ? 2 * HOME_X - BALL_X : BALL_X, c.y, this.back ? -HAND_Z : HAND_Z); this.curve = this.type === 'spin' ? this.act.curve : 0; play('whoosh', 1, this.type === 'arch' ? .7 : this.curve ? 1.35 : 1.05); W.dust(this.thrower.kid.root.position.x, this.thrower.kid.root.position.z, 6, .7);
+          W.spot.visible = W.ring.visible = true; W.spot.position.x = W.ring.position.x = this.end.x - this.curve * CFG.SPIN_WIDE; W.spot.position.z = W.ring.position.z = this.end.z; W.spot.scale.setScalar(.3);
           if (this.n < 2 && !this.caught) this.ui.hint('press'); this.go('fly');
         }
         break;
@@ -216,22 +235,24 @@ export class Game {
       case 'throw': this.throwing(dt); break;
       case 'after': this.loose(dt); this.after(); break;
     }
-    this.moveMe(dt); if (dt) for (const a of [...this.opps, ...this.mates]) if (a !== this.self && a.kid.root.visible) this.crowd(a, dt);
+    this.moveMe(dt); if (dt) for (const a of [...this.opps, this.rear, ...this.mates]) if (a !== this.self && a.kid.root.visible) this.crowd(a, dt);
     if (this.state === 'wind') { const o = this.thrower.kid; o.root.updateMatrixWorld(true); o.armR.hand.getWorldPosition(this.v); b.position.lerp(this.v, Math.min(1, this.el * 6)); }
     this.camera(real, dt);
   }
   // 自分以外の9人。走る、構える、応援する、当たって笑う
   crowd(a, dt) {
-    const k = a.kid, p = k.root.position, st = this.state, el = this.el, t = this.t, b = this.w.ball, opp = a.team === 'opp', inf = !opp && !a.out && !(a === this.comer && st === 'after'), thr = a === this.thrower && (st === 'ready' || st === 'wind' || st === 'fly'); let rate = 11, yaw = inf ? Math.PI : 0, tg, face = 'calm', look = b.position, ik = {};
+    const k = a.kid, p = k.root.position, st = this.state, el = this.el, t = this.t, b = this.w.ball, opp = a.team === 'opp', inf = !opp && !a.out && !(a === this.comer && st === 'after'), thr = a === this.thrower && (st === 'ready' || st === 'wind' || st === 'fly'), behind = a.back, recv = behind && a === this.rear && st === 'pass'; let rate = 11, yaw = inf || behind ? Math.PI : 0, tg, face = 'calm', look = b.position, ik = {};
     let [x, z] = a.slot, cap = 2.4;
-    if (thr) { x = clamp(x * .5, -1.2, 1.2); z = CFG.OPP_Z; cap = 5; }
-    else if (opp && this.thrower && (st === 'ready' || st === 'wind' || st === 'fly')) { const tx = clamp(this.thrower.slot[0] * .5, -1.2, 1.2), d = x - tx; if (Math.abs(d) < 1.15 && Math.abs(z - CFG.OPP_Z) < 1.6) { x = tx + (d < 0 ? -1.15 : 1.15); z -= .5; } } // 投げる人の周りをあける
-    if (opp) tg = { rx: -.45, rz: -.25, lx: -.45, lz: .25, e: .85, c: .26 + Math.sin(t * 5 + a.ph) * .05, sp: .16, hx: Math.sin(t * 2.2 + a.ph) * .03 };
+    if (thr && behind) cap = 3;
+    else if (thr) { x = clamp(x * .5, -1.2, 1.2); z = CFG.OPP_Z; cap = 5; }
+    else if (opp && !behind && this.thrower && !this.thrower.back && (st === 'ready' || st === 'wind' || st === 'fly')) { const tx = clamp(this.thrower.slot[0] * .5, -1.2, 1.2), d = x - tx; if (Math.abs(d) < 1.15 && Math.abs(z - CFG.OPP_Z) < 1.6) { x = tx + (d < 0 ? -1.15 : 1.15); z -= .5; } } // 投げる人の周りをあける
+    if (opp && !behind) tg = { rx: -.45, rz: -.25, lx: -.45, lz: .25, e: .85, c: .26 + Math.sin(t * 5 + a.ph) * .05, sp: .16, hx: Math.sin(t * 2.2 + a.ph) * .03 };
     else if (inf) tg = { rx: -.5, rz: -.2, lx: -.5, lz: .2, e: .95, c: .32 + Math.sin(t * 5 + a.ph) * .05, sp: .16 };
     else { // 外野の応援
       const g = Math.sin(t * 7 + a.ph), up = Math.sin(t * 1.1 + a.ph * 2) > -.1; tg = up ? { rx: -2.5, rz: -.3, er: .6 + g * .4, lx: a.i % 2 ? -2.5 : -.8, lz: .3, el: a.i % 2 ? .6 - g * .4 : 1.6, y: Math.max(0, g) * .07, sp: .1 } : { rx: -.9, rz: .2 - g * .12, lx: -.9, lz: -.2 + g * .12, e: 1.1, sp: .1, c: .05 }; face = up ? 'joy' : 'smile'; look = this.self.kid.root.position;
     }
-    if (st === 'hold' || st === 'throw') { if (opp) { if (st === 'hold') { x += Math.sin(el * 2.6 + a.ph) * .4; a.hx = p.x; } else { x = a.hx ?? p.x; z = p.z; } tg.c = .42; face = st === 'hold' && el < .5 ? (this.perfect ? 'surprise' : 'oops') : 'focus'; } else if (inf) face = 'focus'; }
+    if (recv) { face = 'focus'; tg = { rx: -2.1, rz: .1, lx: -2.1, lz: -.1, e: .5, c: .2, sp: .16 }; }
+    if (st === 'hold' || st === 'throw') { if (opp && !behind) { if (st === 'hold') { x += Math.sin(el * 2.6 + a.ph) * .4; a.hx = p.x; } else { x = a.hx ?? p.x; z = p.z; } tg.c = .42; face = st === 'hold' && el < .5 ? (this.perfect ? 'surprise' : 'oops') : 'focus'; } else if (inf) face = 'focus'; }
     if (thr) [tg, face, look, rate] = this.throwerPose(k, tg);
     if (thr && st === 'ready' && el > .3) { this.grip(k, true); ik = k.ik; }
     if (st === 'throw' && a === this.target && this.released && !this.sure && this.t - this.t0 > CFG.OPP_REACT - CFG.OPP_REACT_DOWN * this.hits) { p.x += this.run * CFG.OPP_RUN * dt; x = p.x; z = p.z; rate = 17; tg = { bz: -this.run * .3, rz: -1, lz: 1, e: .8, c: .55, sp: .35, hx: this.run * .08 }; face = 'oops'; }
@@ -253,7 +274,7 @@ export class Game {
     // 移動
     if (a.path.length) {
       const [gx, gz] = a.path[0], dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz), s = CFG.RUN * (a.leave ? .75 : 1); a.run += (s - a.run) * Math.min(1, dt * 7);
-      if (d < a.run * dt + .06) { a.path.shift(); if (!a.path.length) { a.run = 0; if (a.leave) { a.leave = false; k.show(false); return; } } } else { p.x += dx / d * a.run * dt; p.z += dz / d * a.run * dt; }
+      if (d < a.run * dt + .06) { a.path.shift(); if (!a.path.length) { a.run = 0; a.leave = false; } } else { p.x += dx / d * a.run * dt; p.z += dz / d * a.run * dt; }
       yaw = Math.atan2(dx, dz); const w = Math.sin(k.phase || 0); tg = { run: Math.max(1, a.run), rx: w * .95, lx: -w * .95, rz: -.12, lz: .12, e: 1.45, ux: .2, uy: w * .2 }; look = null; rate = 22; if (face !== 'joy') face = a.leave || a.out ? 'smile' : 'joy'; ik = {};
     } else { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > .004) { const s = Math.min(d * Math.min(1, dt * 7), cap * dt) / d; p.x += dx * s; p.z += dz * s; } }
     const dy = Math.atan2(Math.sin(yaw - k.root.rotation.y), Math.cos(yaw - k.root.rotation.y)); k.root.rotation.y += dy * (1 - Math.exp(-dt * 11));
@@ -263,7 +284,7 @@ export class Game {
     const st = this.state, el = this.el, b = this.w.ball; this.self.kid.head.getWorldPosition(this.eye); let look = this.eye;
     if (st === 'ready') return [{ rx: -.7, rz: .12, lx: -.7, lz: -.12, e: 1.1, c: .15 + Math.sin(this.t * 6) * .06, sp: .1 }, 'calm', el < .42 ? b.position : look, 14];
     if (st === 'wind') {
-      const A = this.act, real = !A.fake || el > A.wind - CFG.FAKE_LEFT, left = A.wind - el; if (A.fake && real && !this.turned) { this.turned = true; play('step'); this.w.dust(k.root.position.x, CFG.OPP_Z, 4, .5); }
+      const A = this.act, real = !A.fake || el > A.wind - CFG.FAKE_LEFT, left = A.wind - el; if (A.fake && real && !this.turned) { this.turned = true; play('step'); this.w.dust(k.root.position.x, k.root.position.z, 4, .5); }
       const tg = { ...WIND[real ? this.type : A.fake], kl: -.2, kr: .35, hx: -.05, hf: -.06 }; let face = A.fake && !real && el > .45 ? 'sly' : 'focus';
       if (el < .22) Object.assign(tg, { rx: -.7, rz: .1, lx: -.7, lz: -.1, er: 1.2, el: 1.2, uz: 0, hy: -.25, uy: -.2, c: .2, kl: -.35 }); // 球を引き寄せて体重を後ろへ
       if (left < .3) Object.assign(tg, { kl: -.85, kr: .5, hf: .05, hx: 0 }); // 踏み出す
@@ -277,32 +298,35 @@ export class Game {
   headScratch(kid, on) { if (!on) return {}; const p = this.hs ??= this.v.clone(); kid.head.getWorldPosition(p); const a = kid.root.rotation.y, s = kid.root.scale.x; p.x += (-Math.cos(a) * .075 - Math.sin(a) * .05) * s; p.z += (Math.sin(a) * .075 - Math.cos(a) * .05) * s; p.y += (.19 + Math.sin(this.t * 16) * .012) * s; return { R: p }; }
   fly(dt) {
     const W = this.w, b = W.ball, t = this.t, T = this.T, c = this.c, u = 1 - (T - t) / this.dur;
-    b.rotation.z += dt * 3;
+    b.rotation.z += dt * 3; if (this.curve) {
+      b.rotation.y += dt * 30; if (this.mode === 'dodge' && this.dir === this.curve) { const g = Math.min(1, dt * 14); this.end.x += (this.mx - this.end.x) * g; this.end.y += (.62 - this.end.y) * g; } // 曲がる向きへよけると、ついてくる。低く構えた顔には当てない
+      W.spot.position.x = W.ring.position.x = this.end.x - this.curve * CFG.SPIN_WIDE * Math.max(0, 1 - u); if (dt && u > .3) W.dust(b.position.x, b.position.z, 1, .25);
+    }
     W.ring.scale.setScalar(.3 + Math.max(0, 1 - u) * 1.5); W.ring.material.opacity = clamp(u * 3, 0, .95);
     b.rotation.x += dt * 14;
-    const put = q => { b.position.lerpVectors(this.p0, this.end, q); b.position.y += 4 * c.hump * q * (1 - q); };
+    const put = q => { b.position.lerpVectors(this.p0, this.end, q); b.position.y += 4 * c.hump * q * (1 - q); if (this.curve) b.position.x -= this.curve * CFG.SPIN_WIDE * Math.sin(Math.PI * Math.pow(q, 1.5)); };
     if (u <= 1) { put(u); return; }
     // 届いた。よける・受ける・当たるのどれか1つに決まる
-    const dodged = this.mode === 'dodge' && T - this.modeAt >= CFG.DODGE_FROM && T - this.modeAt <= CFG.DODGE_TO;
+    const dodged = this.mode === 'dodge' && T - this.modeAt >= CFG.DODGE_FROM && T - this.modeAt <= CFG.DODGE_TO && !(this.curve && this.dir === this.curve);
     if (dodged) {
       this.vel.subVectors(this.end, this.p0).divideScalar(this.dur); this.vel.y -= 4 * c.hump / this.dur; this.free = true; put(1);
       play('whoosh', .8, 1.5); this.ui.hint(null); this.ui.word('safe'); this.finish('safe'); return;
     }
-    b.position.copy(this.end); b.position.z += Math.min(.2, (t - T) * 3);
+    const s = this.back ? -1 : 1; b.position.copy(this.end); b.position.z += s * Math.min(.2, (t - T) * 3);
     if (this.pressAt !== null) {
       const e = this.pressAt - T;
       if (e >= -c.early && e <= c.late) {
         if (t < this.pressAt + CFG.SWIPE_GRACE) return; // はじきかどうかを見分けている
         this.ui.hint(null);
         if (Math.abs(e) <= c.perfect) return this.take(true);
-        this.stop = CFG.STOP_FUMBLE; this.vel.set(.25, CFG.POP_UP, -.35); b.position.y = Math.max(.95, c.y); play('fumble'); buzz(12); W.burst(b.position, .9); W.dust(HOME_X, 0, 5, .6);
+        this.stop = CFG.STOP_FUMBLE; this.vel.set(.25 * s, CFG.POP_UP, -.35 * s); b.position.y = Math.max(.95, c.y); play('fumble'); buzz(12); W.burst(b.position, .9); W.dust(HOME_X, 0, 5, .6);
         this.ui.word('fumble', '', e < 0 ? 'early' : 'late'); W.spot.visible = W.ring.visible = false; this.pressAt = null; this.lock = 0; this.mode = 'pop'; this.go('pop'); return;
       }
     }
     if (t - T > c.late || (this.pressAt !== null && this.pressAt < T - c.early)) {
       
-      this.ui.hint(null); this.vel.set(-1.4 - Math.random() * .6, 3, -.7); this.free = true; const m = this.self.kid; m.poyon(.05); m.kick('ux', -7); m.kick('uy', 5); m.kick('hf', -1.5); play('poyon'); buzz(20); W.dust(this.mx, .1, 7, .7);
-      this.ui.word('hitme', '', this.pressAt !== null ? 'early' : 'out'); this.mode = 'stand'; this.lock = 0; this.finish('hit');
+      this.ui.hint(null); this.vel.set(-1.4 - Math.random() * .6, 3, -.7 * s); this.free = true; const m = this.self.kid; m.poyon(.05); m.kick('ux', -7); m.kick('uy', 5); m.kick('hf', -1.5); play('poyon'); buzz(20); W.dust(this.mx, .1, 7, .7);
+      this.ui.word('hitme', '', this.pressAt !== null ? 'early' : this.curve && this.mode === 'dodge' ? 'spin' : 'out'); this.mode = 'stand'; this.lock = 0; this.finish('hit');
     }
   }
   throwing(dt) {
@@ -328,7 +352,7 @@ export class Game {
     if (b.position.z > 4) b.visible = false;
   }
   moveMe(dt) {
-    const W = this.w, m = this.self.kid, b = W.ball, t = this.t, k = t - this.modeAt, st = this.state; let x = HOME_X, yaw = Math.PI, rate = 17, face = 'focus', ik = null, look = b.position;
+    const W = this.w, m = this.self.kid, b = W.ball, t = this.t, k = t - this.modeAt, st = this.state; const B = this.back ? -1 : 1; let x = HOME_X, yaw = this.back ? Math.PI * 2 : Math.PI, rate = 17, face = 'focus', ik = null, look = b.position;
     let tg = { rx: -.5, rz: -.2, lx: -.5, lz: .2, e: 1, ux: .08, sp: .17, c: .42 + Math.sin(t * 5) * .05, hx: Math.sin(t * 2.5) * .03 };
     if (st === 'idle') { yaw = .22; tg = { rx: -.5, lx: -.5, e: 1.2, sp: .06, c: .04, hx: .03, hr: -.06 }; face = 'smile'; look = W.cam.position; }
     else if (st === 'over') { // 結果に合わせた喜び方
@@ -338,14 +362,14 @@ export class Game {
     if (this.mode === 'catch') {
       const low = this.type === 'low'; rate = 30; tg = { rx: -1.05, rz: .12, lx: -1.05, lz: -.12, e: low ? .2 : .5, uy: -.45, hy: -.25, ux: low ? .72 : .1, sp: .22, c: low ? 1.1 : .6, kl: -.3, kr: .2 };
       if (st === 'fly') { // 両手を、球の届く場所へ先に出して待つ
-        const p = this.end, h = this.hands ??= [this.v.clone(), this.v.clone()], o = .13; h[0].set(p.x + o, p.y - .02, p.z + .1); h[1].set(p.x - o, p.y - .02, p.z + .1); ik = { R: h[0], L: h[1] };
+        const p = this.end, h = this.hands ??= [this.v.clone(), this.v.clone()], o = .13; h[0].set(p.x + o * B, p.y - .02, p.z + .1 * B); h[1].set(p.x - o * B, p.y - .02, p.z + .1 * B); ik = { R: h[0], L: h[1] };
       }
       if (t > this.lock) { this.mode = 'stand'; this.pressAt = null; }
     } else if (this.mode === 'dodge') {
       rate = 28; const d = this.dir; if (k < CFG.DODGE_TO) x = HOME_X + d * CFG.DODGE_DIST + (d > 0 ? .25 : 0); else if (t > this.lock) this.mode = 'stand';
-      face = k < .35 ? 'effort' : 'calm'; tg = { bz: -d * .3 * Math.max(0, 1 - k * 2.5), uz: d * .35 * Math.max(0, 1 - k * 1.6), hx: -d * .06, rx: -.3, rz: -1, lx: -.3, lz: 1, e: .8, sp: .38, c: k < .08 ? .7 : k < .2 ? .2 : .75, y: k > .04 && k < .2 ? .1 : 0 };
+      face = k < .35 ? 'effort' : 'calm'; tg = { bz: -d * B * .3 * Math.max(0, 1 - k * 2.5), uz: d * B * .35 * Math.max(0, 1 - k * 1.6), hx: -d * B * .06, rx: -.3, rz: -1, lx: -.3, lz: 1, e: .8, sp: .38, c: k < .08 ? .7 : k < .2 ? .2 : .75, y: k > .04 && k < .2 ? .1 : 0 };
     } else if (this.mode === 'hug') {
-      yaw = Math.PI - .7; const q = clamp((k - .2) / .24, 0, 1); face = this.perfect && k > .18 ? 'joy' : 'effort'; if (k > .7) face = 'focus'; look = k < .3 ? b.position : (this.alive[0] || this.opps[0]).kid.root.position;
+      const w = clamp((k - .1) / .3, 0, 1); this.turn = this.wasBack ? Math.PI * (1 - w * w * (3 - 2 * w)) : 0; yaw = Math.PI - .7 + this.turn; const q = clamp((k - .2) / .24, 0, 1); // 後ろの球を受けたら、相手のほうへ向き直る face = this.perfect && k > .18 ? 'joy' : 'effort'; if (k > .7) face = 'focus'; look = k < .3 ? b.position : (this.alive[0] || this.opps[0]).kid.root.position;
       tg = q < .4 ? { ...m.target, ux: .16 - k * .3 } : { uy: -.5, hy: -.35, ux: -.08, rx: -1.9, rz: -.75, er: 1.2, lx: -1.25, lz: .1, el: .35, sp: .2, c: .4, kr: .4, kl: -.35, hf: -.06 };
       this.hugBall(q); this.grip(m, q < .55); ik = m.ik;
     } else if (this.mode === 'throw') {
@@ -378,11 +402,12 @@ export class Game {
     const f = this.focus, sh = this.shake * CFG.SHAKE, r = () => (Math.random() - .5) * 2 * sh, front = st === 'idle' || st === 'over', P = this.self.kid.root.position, tx = wind || st === 'ready' ? this.thrower.kid.root.position.x : 0; this.lookX += (tx * .22 - this.lookX) * Math.min(1, real * 4);
     if (this.cut) { // 当たった人、戻ってくる味方の顔を映す
       const q = this.el * .12, O = this.cut === 'opp' ? this.hitOpp.kid.root.position : this.cut === 'mate' ? this.comer.kid.root.position : P;
-      if (this.cut === 'opp') { this.camP.set(O.x + .5, 1.52, O.z + 2 - q); this.look.set(O.x + .02, 1.33, O.z); } else if (this.cut === 'mate') { this.camP.set(O.x * .8 + .4, 1.6, O.z + 3 - q); this.look.set(O.x, 1.2, O.z); } else { this.camP.set(P.x + .7, 1.38, P.z - 1.65 + q); this.look.set(P.x, 1.14, P.z); } this.wasCut = true;
+      if (this.cut === 'opp') { this.camP.set(O.x + .5, 1.52, O.z + 2 - q); this.look.set(O.x + .02, 1.33, O.z); } else if (this.cut === 'mate') { this.camP.set(O.x * .8 + .4, 1.6, O.z + 3 - q); this.look.set(O.x, 1.2, O.z); } else { const s = this.back ? -1 : 1; this.camP.set(P.x + .7, 1.38, P.z - (1.65 - q) * s); this.look.set(P.x, 1.14, P.z); } this.wasCut = true;
     } else if (front) {
       const o = st === 'over', w = c.aspect > 1 ? (o ? .85 : 1.05) : 0, k = st === 'idle' || this.snapOver ? 1 : Math.min(1, real * 7); this.snapOver = false; // 横長の画面では人物を左へ寄せ、文字と重ねない
       this.camP.lerp(this.v.set((o ? .0 : .22) + w, o ? 1.5 : 1.45, o ? 2.9 : 3.25), k); this.look.lerp(this.v.set((o ? HOME_X * .85 : -.02) + w, o ? 1.02 : .72, 0), k);
-    } else { const sn = this.wasCut ? 1 : 0; this.wasCut = false; const mx = clamp(this.mx, -1.6, 1.3); this.camP.lerp(this.v.set(lerp(.2, .75, f) + mx * .45 + .13, lerp(3.25, 2.5, f), lerp(5.1, 3.7, f)), Math.max(sn, Math.min(1, real * (f > .3 ? 30 : 8)))); this.look.set(lerp(.02, .05, f) + mx * .25 + this.lookX, lerp(.95, .85, f), lerp(-3.2, -1.2, f)); }
+    } else { const sn = this.wasCut ? 1 : 0; this.wasCut = false; const mx = clamp(this.mx, -1.6, 1.3), G = this.gaze ??= [0]; G[0] += ((this.back ? 1 : 0) - G[0]) * (sn ? 1 : Math.min(1, real * 5));
+      if (this.back) { this.camP.lerp(this.v.set(-.1 + mx * .2, 4.7, 9.1), sn || Math.min(1, real * 5.5)); } else this.camP.lerp(this.v.set(lerp(.2, .75, f) + mx * .45 + .13, lerp(3.25, 2.5, f), lerp(5.1, 3.7, f)), Math.max(sn, Math.min(1, real * (f > .3 ? 30 : 8)))); this.look.set(lerp(.02, .05, f) + mx * .25 + this.lookX, lerp(.95, .85, f), lerp(-3.2, -1.2, f)); this.look.lerp(this.v.set(mx * .3, .75, .4), G[0]); } // 後ろから来る時は引いて、外野の人と自分を同時に見せる
     c.position.copy(this.camP); c.position.x += r(); c.position.y += r(); c.lookAt(this.look);
     const fov = (c.aspect < .75 ? 51 : 45) - this.zoom * 5 - f * 4 - (this.cut ? 11 : 0); if (Math.abs(fov - c.fov) > .02) { c.fov = fov; c.updateProjectionMatrix(); }
   }

@@ -14,7 +14,7 @@ const applyLang = (l, save) => { setLang(l, save); $('lang').value = lang; tells
 $('lang').onchange = e => applyLang(e.target.value, true);
 // 肩の向きの絵（ゲーム中の相手と同じ形）
 function tells() {
-  $('tells').innerHTML = [['straight', 0, ''], ['arch', -28, L.archT], ['low', 28, L.lowT]].map(([k, a, s]) => `<div><svg viewBox="0 0 100 92"><path d="M42 66v18M58 66v18" stroke-width="8"/><g transform="rotate(${a} 50 52)"><path d="M16 46H84" stroke="#e9b083" stroke-width="8"/><path d="M38 46h24v18q-12 8-24 0z" fill="#7a3fc0" stroke="#7a3fc0" stroke-width="6"/><circle cx="13" cy="46" r="9" class="f"/></g><circle cx="50" cy="24" r="15" fill="#e9b083" stroke="none"/><path d="M35 22a15 15 0 0 1 30 0z" fill="#7a3fc0" stroke="none"/></svg><b>${L[k]}</b>${s}</div>`).join('');
+  $('tells').innerHTML = [['straight', 0, ''], ['arch', -28, L.archT], ['low', 28, L.lowT], ['spin', 0, L.spinT]].map(([k, a, s]) => `<div><svg viewBox="0 0 100 92"><path d="M42 66v18M58 66v18" stroke-width="8"/><g transform="rotate(${a} 50 52)"><path d="${k === 'spin' ? 'M62 46H84M38 46L20 58L15 40' : 'M16 46H84'}" stroke="#e9b083" stroke-width="8"/><path d="M38 46h24v18q-12 8-24 0z" fill="#7a3fc0" stroke="#7a3fc0" stroke-width="6"/><circle cx="13" cy="${k === 'spin' ? 34 : 46}" r="9" class="f"/></g>${k === 'spin' ? '<path d="M26 14Q6 6 3 26M-1 19l4 8 7-6" stroke-width="4"/>' : ''}<circle cx="50" cy="24" r="15" fill="#e9b083" stroke="none"/><path d="M35 22a15 15 0 0 1 30 0z" fill="#7a3fc0" stroke="none"/></svg><b>${L[k]}</b>${s}</div>`).join('');
 }
 applyLang(detect());
 
@@ -25,6 +25,7 @@ const ui = {
   hint(k) { const e = $('hint'); e.className = k ? 'on ' + k : ''; if (k) e.lastElementChild.textContent = L[k]; },
   hud(g) { for (const [id, v] of [['hm', g.mine], ['ho', g.theirs]]) { const e = $(id); if (e.textContent !== String(v)) { e.textContent = v; e.className = ''; void e.offsetWidth; e.className = 'up'; } } },
   time(s) { const e = $('ht'); e.textContent = s; e.className = s <= CFG.HURRY ? 'hurry' : ''; },
+  beat() { for (const e of [$('pulse'), $('hm')]) e.getAnimations().forEach(a => a.cancel()); $('pulse').animate([{ opacity: 0 }, { opacity: 1, offset: .16 }, { opacity: .35, offset: .36 }, { opacity: .7, offset: .48 }, { opacity: 0 }], 520); $('hm').animate([{ transform: 'none' }, { transform: 'scale(1.16)', offset: .2 }, { transform: 'none' }], 420); },
   rearm() { input.rearm(); },
   over(g) { ui.hint(null); $('rw').textContent = L[g.result]; $('rm').textContent = g.mine; $('ro').textContent = g.theirs; $('rs').textContent = seconds(g.solo); $('rb').textContent = g.best > 1 ? streakText() : ''; body.className = 'result'; $('result').hidden = false; },
 };

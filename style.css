@@ -48,7 +48,7 @@ h1 small{display:inline-block;margin-top:14px;font-size:clamp(18px,5.4vw,28px);-
 .acts{list-style:none;display:grid;gap:12px}.acts li{display:flex;gap:16px;align-items:center}
 .acts svg{width:64px;height:64px;flex:none;padding:7px;border-radius:18px;background:var(--yel);stroke-width:4.5}.f{fill:var(--red);stroke:none}
 .tell{margin-top:6px}
-.tells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center}
+.tells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:center}
 .tells div{background:#cfeafa;border-radius:16px;padding:8px 6px 12px;font-size:14px;line-height:1.35;overflow-wrap:break-word}.tells svg{width:100%;max-width:130px;direction:ltr}.tells b{display:block;font-size:16px;font-weight:900}
 .pc{display:none;flex-wrap:wrap;gap:8px 20px;align-items:center}.pc dt{font-weight:900;width:100%}
 kbd{font:700 14px/1 system-ui;display:inline-block;padding:7px 10px;margin-inline-end:4px;border-radius:8px;background:#fff;border:2px solid var(--ink)}
@@ -66,3 +66,6 @@ kbd{font:700 14px/1 system-ui;display:inline-block;padding:7px 10px;margin-inlin
 #toast{position:fixed;left:50%;bottom:calc(var(--sb) + 10px);transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;padding:7px 20px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:5}#toast.on{opacity:1}
 @media(max-height:640px){#title{padding-top:calc(var(--st) + 66px)}h1{font-size:min(13vw,44px)}#result{padding-top:calc(var(--st) + 12px)}.vs b{font-size:46px;line-height:60px}}
 @media(prefers-reduced-motion:reduce){#hint svg{animation:none!important}}
+
+/* 最後の1人の間、心音に合わせて画面のふちが色づく */
+#pulse{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(214,48,32,.42) 100%)}

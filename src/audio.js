@@ -1,7 +1,7 @@
 // 音は起動時にすべて作り終える（通信もデコードも遊んでいる間は起きない）
 import { CFG } from './config.js';
 import { renderBgm } from './bgm.js';
-let ctx, master, bgmGain, bgmBuf, bgm;
+let ctx, master, bgmGain, bgmCut, bgmBuf, bgm, level = 1;
 const buf = {};
 export let muted = false;
 try { muted = localStorage.getItem('dodge.mute') === '1'; } catch {}
@@ -38,6 +38,10 @@ const recipes = {
   chime: [0.6, () => t => [1047, 2094, 3141].reduce((v, f, i) => v + Math.sin(TAU * f * t) * Math.exp(-t * (7 + i * 5)) * [.3, .12, .06][i], 0) * Math.min(1, t * 400)],
   // 味方が戻る時の、はずむ上り調子
   back: [0.8, () => { const a = noise(.7), b = noise(.25); return t => { let v = 0; [523, 659, 784, 1047, 1319].forEach((f, i) => { const s = t - i * .07; if (s > 0) v += (Math.sin(s * f * TAU) + .35 * Math.sin(s * f * 2 * TAU)) * Math.exp(-s * 8) * .2; }); for (const c of [.36, .52]) { const s = t - c; if (s > 0) v += (a() - b()) * Math.exp(-s * 38) * .7; } return v; }; }],
+  // 心音「ドッ・クン」。小さなスピーカーでも聞こえるよう、倍音を足す
+  heart: [0.42, () => { let p = 0; return t => { let v = 0; for (const [c, f, a] of [[0, 62, 1], [.17, 78, .7]]) { const s = t - c; if (s > 0) { const w = TAU * (f * s + 1.6 * (1 - Math.exp(-s * 40))); v += (Math.sin(w) + .5 * Math.sin(2 * w) + .28 * Math.sin(3 * w)) * Math.min(1, s * 220) * Math.exp(-s * 24) * a; } } return v; }; }],
+  // 味方の呼び声。のどの音に、口の開きの山を重ねる
+  call: [0.52, () => { let p = 0; return t => { const f = t < .16 ? 330 : t < .3 ? 440 : 440 - 160 * (t - .3), e = Math.min(1, t * 50) * Math.min(1, (.52 - t) * 9) * (t > .13 && t < .17 ? .35 : 1), F = t < .16 ? 420 : 620; p += TAU * f / SR; let v = 0; for (let h = 1; h < 9; h++) { const q = h * f; v += Math.sin(h * p) * (Math.exp(-(((q - F) / 260) ** 2)) + .45 * Math.exp(-(((q - F * 2.3) / 420) ** 2)) + .05); } return v * e * .5; }; }],
   tap: [0.09, () => t => Math.sin(TAU * 620 * t) * Math.exp(-t * 60) * .35],
 };
 let SR = 44100;
@@ -53,15 +57,16 @@ export function loadAudio() {
       for (let i = 0; i < n; i++) d[i] = Math.tanh(f(i / SR) * 1.2) * Math.min(1, (n - i) / 200);
       buf[k] = b;
     }
-    bgmGain = ctx.createGain(); bgmGain.gain.value = CFG.BGM_VOL; bgmGain.connect(master);
+    bgmGain = ctx.createGain(); bgmGain.gain.value = CFG.BGM_VOL; bgmCut = ctx.createBiquadFilter(); bgmCut.type = 'lowpass'; bgmCut.frequency.value = 20000; bgmGain.connect(bgmCut); bgmCut.connect(master);
     const d = renderBgm(22050); bgmBuf = ctx.createBuffer(1, d.length, 22050); bgmBuf.getChannelData(0).set(d);
   } catch { ctx = null; } // 音が使えない環境でも遊べるようにする
 }
 export const loadedSounds = () => Object.keys(buf).length;
-export function unlock() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+let woke = -1e4;
+export function unlock() { woke = performance.now(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
 export function sleep() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
 export function play(name, vol = 1, rate = 1) {
-  if (!ctx || muted || ctx.state !== 'running') return;
+  if (!ctx || muted || (ctx.state !== 'running' && performance.now() - woke > 200)) return; // 最初のひと押しで鳴る笛は、音の準備が整いしだい鳴らす
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = buf[name]; s.playbackRate.value = rate; g.gain.value = vol;
   s.connect(g); g.connect(master); s.start();
@@ -75,7 +80,12 @@ export function musicRate(r) { if (bgm) bgm.playbackRate.setTargetAtTime(r, ctx.
 // 受けた瞬間は曲を引っ込めて、「ガシッ」だけを聞かせる
 export function duck(sec) {
   if (!bgmGain) return; const g = bgmGain.gain, t = ctx.currentTime;
-  g.cancelScheduledValues(t); g.setTargetAtTime(CFG.BGM_VOL * .08, t, .008); g.setTargetAtTime(CFG.BGM_VOL, t + sec, .14);
+  g.cancelScheduledValues(t); g.setTargetAtTime(CFG.BGM_VOL * .08, t, .008); g.setTargetAtTime(CFG.BGM_VOL * level, t + sec, .14);
+}
+// 最後の1人の間は曲を遠くし、心音を前に出す。味方が戻ると一気に開く
+export function tense(on) {
+  level = on ? CFG.BGM_SOLO : 1; if (!bgmGain) return; const t = ctx.currentTime;
+  bgmGain.gain.cancelScheduledValues(t); bgmGain.gain.setTargetAtTime(CFG.BGM_VOL * level, t, on ? .3 : .06); bgmCut.frequency.cancelScheduledValues(t); bgmCut.frequency.setTargetAtTime(on ? CFG.BGM_SOLO_CUT : 20000, t, on ? .3 : .08);
 }
 export function toggleMute() {
   muted = !muted;

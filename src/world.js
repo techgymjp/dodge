@@ -117,7 +117,8 @@ export function createWorld(canvas, mobile) {
     add({ ...Y, skin: '#c98e68', hair: '#1d1512', hairDark: '#0b0706', style: 'short', number: '4', lod: far }, 1.02), add({ ...Y, skin: '#e6b590', hair: '#2b1d17', hairDark: '#140c09', cap: '#e8a912', number: '5', lod: far }, .99)];
   const opps = [add({ ...P, skin: '#dba079', hair: '#2a1d18', hairDark: '#120b09', cap: '#6a3aa8', number: '5', lod: far }, 1.12), add({ ...P, skin: '#e9b993', hair: '#3a271d', hairDark: '#1c110c', number: '7', lod: far }, 1.07),
     add({ ...P, skin: '#c48a64', hair: '#1a1311', hairDark: '#0a0605', style: 'short', number: '8', lod: far }, 1.15), add({ ...P, skin: '#e2ad86', hair: '#2d1f19', hairDark: '#130c0a', style: 'bob', number: '2', lod: far }, 1.05), add({ ...P, skin: '#d59c74', hair: '#241915', hairDark: '#0f0908', style: 'short', number: '9', lod: far }, 1.1)];
-  const kids = [...mates, ...opps];
+  const rear = add({ ...P, skin: '#e0a981', hair: '#33231b', hairDark: '#170e0a', style: 'short', number: '4', lod: far }, 1.1); // 最初から外野にいる相手
+  const kids = [...mates, ...opps, rear];
 
   // 球：ゴムの細かい凹凸と、はぎ目
   const R = .14, skinT = canvasTex(512, 256, (g, w, h) => {
@@ -149,8 +150,12 @@ export function createWorld(canvas, mobile) {
     fragmentShader: 'varying vec2 v;void main(){vec2 p=gl_PointCoord*2.-1.;float a=atan(p.y,p.x),r=length(p)*(1.+.13*sin(a*3.+v.y)+.08*sin(a*7.-v.y*2.));float k=smoothstep(1.,.1,r)*v.x;if(k<.004)discard;gl_FragColor=vec4(mix(vec3(.80,.68,.52),vec3(.95,.86,.71),.5-p.y*.5),k);}' });
   const dust = new T.Points(dg, dm); dust.frustumCulled = false; dust.renderOrder = 4; scene.add(dust);
 
-  const M = new T.Matrix4(), W = {
-    T, r, scene, cam, mates, opps, kids, ball: b, ghost, spot, ring, R,
+  // 外野の人の影。後ろから伸びて、自分の足元に届く
+  const manT = canvasTex(128, 256, (g, w, h) => { g.filter = 'blur(3px)'; g.fillStyle = '#30201a'; g.strokeStyle = '#30201a'; g.lineCap = 'round'; g.beginPath(); g.arc(64, 34, 21, 0, 7); g.fill(); g.fillRect(43, 60, 42, 92); g.lineWidth = 17; for (const l of [[50, 150, 40, 246], [78, 150, 90, 246], [46, 70, 18, 118], [82, 70, 112, 28]]) { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); g.stroke(); } });
+  const man = new T.Mesh(flat, new T.MeshBasicMaterial({ map: manT, transparent: true, opacity: 0, depthWrite: false })); man.position.y = .014; man.scale.set(1.5, 1, 3.9); man.visible = false; scene.add(man);
+
+  const dir = new T.Vector3(), M = new T.Matrix4(), W = {
+    T, r, scene, cam, mates, opps, rear, man, kids, ball: b, ghost, spot, ring, R,
     burst(p, size) { burst.position.copy(p); burst.visible = true; burstT = 0; burstS = size; burst.material.rotation = Math.random() * 6; },
     dust(x, z, n, pow = 1) { for (let i = 0; i < n; i++) { const d = ds[di = (di + 1) % N], a = Math.random() * 6.28, v = (.9 + Math.random() * 2) * pow; Object.assign(d, { m: .6 + Math.random() * .8, x: x + Math.cos(a) * .12, y: .05, z: z + Math.sin(a) * .12, u: Math.cos(a) * v, v: .3 + Math.random() * 1.1 * pow, w: Math.sin(a) * v, s: .16 + Math.random() * .22, r: Math.random() * 6 }); d.l = d.m; } },
     fx(dt) {
@@ -165,7 +170,7 @@ export function createWorld(canvas, mobile) {
     lighten() { if (W.dpr > 1.01) W.dpr = Math.max(1, W.dpr - .25); else if (sun.castShadow) { sun.castShadow = false; footS = 1.05; } else if (W.dpr > CFG.DPR_MIN) W.dpr = CFG.DPR_MIN; else return; W.resize(); },
     dpr: Math.min(devicePixelRatio || 1, mobile ? CFG.DPR_MOBILE : CFG.DPR_DESKTOP),
     resize() { const w = innerWidth, h = innerHeight; r.setPixelRatio(W.dpr); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dm.uniforms.h.value = h * W.dpr * 1.05; },
-    render() { for (const k of kids) k.near = k.root.position.distanceTo(cam.position) < 6; r.render(scene, cam); },
+    render() { cam.getWorldDirection(dir); const c = cam.position; for (const k of kids) { const p = k.root.position; k.near = p.distanceTo(c) < 6; k.skin.visible = k.root.visible && (p.x - c.x) * dir.x + (p.z - c.z) * dir.z > -1.2; } r.render(scene, cam); },
   };
   W.resize(); W.fx(0);
   return W;

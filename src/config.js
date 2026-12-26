@@ -5,7 +5,7 @@ export const CFG = {
   TIME: 40,               // 制限時間（顔を映す間と、止まる間は進まない）
   HURRY: 10,              // 残りこの秒数から曲が速くなる
   EASY_PACE: [1.16, 1.06],// 最初の2球はまっすぐで、少し遅い
-  TYPE_RATE: { straight: 0.42, arch: 0.32, low: 0.26 },
+  TYPE_RATE: { straight: 0.32, arch: 0.24, low: 0.2, spin: 0.24 },
   MATE_HIT: 0.28,         // 味方が投げて当てる確率（1人の時）
   MATE_HIT_ADD: 0.07,     // 味方が1人増えるごとに上がる分
   MATE_PASS: 0.42, MATE_WIND: 0.3,
@@ -19,8 +19,32 @@ export const CFG = {
     straight: { time: 0.92, perfect: 0.055, early: 0.14, late: 0.10, hump: 0.22, y: 0.93 },
     arch:     { time: 1.45, perfect: 0.075, early: 0.18, late: 0.12, hump: 2.3,  y: 0.95 },
     low:      { time: 0.86, perfect: 0.030, early: 0.07, late: 0.05, hump: 0.05, y: 0.28 },
+    spin:     { time: 1.10, perfect: 0.050, early: 0.13, late: 0.09, hump: 0.35, y: 0.93 }, // 途中で曲がる
+    rear:     { time: 0.88, perfect: 0.055, early: 0.15, late: 0.11, hump: 0.45, y: 0.93 }, // 外野から
   },
   SPEED_UP: 0.02,        // 1球ごとに届く時間が縮む割合
+
+  // 回転。曲がる向きへよけると、球がついてくる
+  SPIN_FROM: 3,           // 4球目から混ざる
+  SPIN_WIDE: 1.5,         // ふくらむ幅
+  SPIN_FIRST: 1.18,       // 初めての回転は遅くする
+
+  // 外野からの球。味方の声と影で知らせてから投げる
+  REAR_FROM: 4,           // 5球目から混ざる
+  REAR_RATE: 0.28,        // 混ざる割合（続けては来ない）
+  REAR_BY: 6,             // 7球目までに必ず1回は来る
+  REAR_LOB: 0.6,          // 前の相手が構える長さ
+  REAR_PASS: 0.9,         // 頭の上を越えて外野へ渡る時間
+  REAR_WIND: 0.85,        // 外野が構える長さ
+  REAR_FIRST: 1.2,        // 初めての1球は遅くする
+  REAR_Z: 4.7,            // 外野が立つ位置
+
+  // 最後の1人の間の心音
+  HEART_SLOW: 1.0,        // 打つ間隔。残り時間が減るほど速くなる
+  HEART_FAST: 0.52,
+  HEART_VOL: 0.95,
+  BGM_SOLO: 0.5,          // 心音の間の曲の大きさ（1で普段と同じ）
+  BGM_SOLO_CUT: 750,      // 心音の間、曲をこもらせる高さ（Hz）
 
   // かけひき（球の番号は0から）
   FAKE_FROM: 4,           // 5球目から見せかけの構えが混ざる
