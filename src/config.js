@@ -88,7 +88,10 @@ export const CFG = {
   DODGE_LOCK: 0.70,       // よけている間は、受けられない
   DODGE_FROM: 0.10,       // よけ始めてから安全になるまで
   DODGE_TO: 0.64,         // 安全が終わる時間
-  DODGE_DIST: 1.15,
+  DODGE_DIST: 0.6,        // 横へ動く距離
+  DODGE_CROSS: 0.27,      // 球の来る側をまたいでよける時に足す距離
+  DODGE_STAY: 0.2,        // 球が通り過ぎるまで、その場にとどまる時間
+  DODGE_MOVE: 0.27,       // 動き終わるまでの時間
 
   // はじいた球
   POP_UP: 4.4,

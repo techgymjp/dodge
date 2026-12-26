@@ -102,7 +102,7 @@ export class Game {
     if (!this.active() || this.state === 'throw' || this.state === 'pop' || this.state === 'after' || this.state === 'mate') return;
     const convert = this.mode === 'catch' && this.pressAt !== null && this.t - this.pressAt < CFG.SWIPE_CONVERT;
     if (this.t < this.lock && !convert) return; // 受ける構えとよけるは、どちらか1つだけ
-    this.mode = 'dodge'; this.dir = d; this.modeAt = this.t; this.pressAt = null; this.lock = this.t + CFG.DODGE_LOCK;
+    this.mode = 'dodge'; this.dir = d; this.dodgeX = this.mx; this.dodgeS = this.back ? -1 : 1; this.modeAt = this.t; this.pressAt = null; this.lock = this.t + CFG.DODGE_LOCK;
     play('step'); this.w.dust(this.mx, .1, 5, .6);
   }
   // 最後の1人の間だけ、心音を鳴らす
@@ -327,7 +327,7 @@ export class Game {
     // 届いた。よける・受ける・当たるのどれか1つに決まる
     const dodged = this.mode === 'dodge' && T - this.modeAt >= CFG.DODGE_FROM && T - this.modeAt <= CFG.DODGE_TO && !(this.curve && this.dir === this.curve);
     if (dodged) {
-      this.vel.subVectors(this.end, this.p0).divideScalar(this.dur); this.vel.y -= 4 * c.hump / this.dur; this.free = true; put(1);
+      this.vel.subVectors(this.end, this.p0).divideScalar(this.dur); this.vel.y -= 4 * c.hump / this.dur; if (this.back) this.vel.x *= .15; this.free = true; put(1);
       play('whoosh', .8, 1.5); this.ui.hint(null); this.ui.word('safe'); this.finish('safe'); return;
     }
     const s = this.back ? -1 : 1; b.position.copy(this.end); b.position.z += s * Math.min(.2, (t - T) * 3);
@@ -384,8 +384,10 @@ export class Game {
       }
       if (t > this.lock) { this.mode = 'stand'; this.pressAt = null; }
     } else if (this.mode === 'dodge') {
-      rate = 28; const d = this.dir; if (k < CFG.DODGE_TO) x = HOME_X + d * CFG.DODGE_DIST + (d > 0 ? .25 : 0); else if (t > this.lock) this.mode = 'stand';
-      face = k < .35 ? 'effort' : 'calm'; tg = { bz: -d * B * .3 * Math.max(0, 1 - k * 2.5), uz: d * B * .35 * Math.max(0, 1 - k * 1.6), hx: -d * B * .06, rx: -.3, rz: -1, lx: -.3, lz: 1, e: .8, sp: .38, c: k < .08 ? .7 : k < .2 ? .2 : .75, y: k > .04 && k < .2 ? .1 : 0 };
+      // 足で蹴って短く踏み替え、体をひねってかわす。終わったら歩いて戻る
+      rate = 20; const d = this.dir, l = d * this.dodgeS, u = clamp(k / CFG.DODGE_MOVE, 0, 1), go = 1 - Math.pow(1 - u, 2), away = Math.sin(Math.PI * Math.min(1, k / .5));
+      if (k < CFG.DODGE_TO || (st === 'after' && this.log.at(-1) === 'safe' && this.el < CFG.DODGE_STAY)) { x = null; this.mx = lerp(this.dodgeX, HOME_X + d * (CFG.DODGE_DIST + (l > 0 ? CFG.DODGE_CROSS : 0)), go); } else if (t > this.lock) this.mode = 'stand';
+      face = k < .35 ? 'effort' : 'calm'; tg = { bz: -l * .13 * (1 - u), uz: l * .2 * away, uy: l * .38 * away, hy: l * .16 * away, hx: -l * .035 * away, ux: .12, rx: -.6, rz: -.42, lx: -.6, lz: .42, e: 1.15, sp: .19, c: k < .07 ? .62 : .46 };
     } else if (this.mode === 'hug') {
       const w = clamp((k - .1) / .3, 0, 1); this.turn = this.wasBack ? Math.PI * (1 - w * w * (3 - 2 * w)) : 0; yaw = Math.PI - .7 + this.turn; const q = clamp((k - .2) / .24, 0, 1); // 後ろの球を受けたら、相手のほうへ向き直る face = this.perfect && k > .18 ? 'joy' : 'effort'; if (k > .7) face = 'focus'; look = k < .3 ? b.position : (this.alive[0] || this.opps[0]).kid.root.position;
       tg = q < .4 ? { ...m.target, ux: .16 - k * .3 } : { uy: -.5, hy: -.35, ux: -.08, rx: -1.9, rz: -.75, er: 1.2, lx: -1.25, lz: .1, el: .35, sp: .2, c: .4, kr: .4, kl: -.35, hf: -.06 };
@@ -404,7 +406,7 @@ export class Game {
       else if (last === 'hit') { face = el < .4 ? 'surprise' : 'wry'; look = el < .5 ? b.position : this.cut === 'me' ? W.cam.position : (this.alive[0] || this.opps[0]).kid.root.position; tg = { rx: -.5, rz: -.5, lx: -.5, lz: .5, e: .7, ux: el < .3 ? -.2 : 0, c: .3, sp: .14, hr: el > .5 ? .14 : 0 }; ik = this.headScratch(m, el > .6); }
       else if (last === 'drop') face = 'oops'; else if (last === 'safe') face = el < .3 ? 'effort' : 'smile'; else face = 'oops';
     }
-    this.mx += (x - this.mx) * (1 - Math.exp(-dt * (this.mode === 'dodge' ? 17 : 6)));
+    if (x !== null) this.mx += clamp((x - this.mx) * (1 - Math.exp(-dt * 8)), -dt * 2.1, dt * 2.1);
     if (this.mode !== 'hug') this.slide *= Math.exp(-dt * 4);
     const z = this.mode === 'hug' ? this.slide * (1 - Math.exp(-k * 11)) : this.slide;
     if (this.mode === 'hug' && this.perfect && k < .22 && dt && Math.random() < .7) W.dust(this.mx, z, 1, .5);
