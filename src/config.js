@@ -4,8 +4,8 @@ export const CFG = {
   // 試合
   TIME: 40,               // 制限時間（顔を映す間と、止まる間は進まない）
   HURRY: 10,              // 残りこの秒数から曲が速くなる
-  EASY_PACE: [1.16, 1.06],// 最初の2球はまっすぐで、少し遅い
-  TYPE_RATE: { straight: 0.32, arch: 0.24, low: 0.2, spin: 0.24 },
+  DAILY_FIRST: 1.12,      // 「今日のピンチ」の1球目は、まっすぐで少し遅い
+  EASY_PACE: [1.16, 1.06],// 最初の相手だけ、最初の2球は少し遅い
   MATE_HIT: 0.28,         // 味方が投げて当てる確率（1人の時）
   MATE_HIT_ADD: 0.07,     // 味方が1人増えるごとに上がる分
   MATE_PASS: 0.42, MATE_WIND: 0.3,
@@ -13,6 +13,18 @@ export const CFG = {
   CUT_BACK: 0.95,         // 戻る味方の「よっしゃ！」を映す長さ
   CUT_ME: 1.0,            // 当てられた自分の顔を映す長さ
   RUN: 7.5,               // 走って戻る速さ
+
+  // 5チーム。上から順に戦う
+  // rate=球の割合（まっすぐ、山なり、足元、回転） fake=見せかけ rear=外野から relay=外野から前へ戻す割合
+  // pace=届く時間の倍率（小さいほど速い） wind=構えの長さ quick=回す速さの倍率 tight=受ける幅の倍率
+  // react=投げ返しに気づくまで run=逃げる速さ mate=味方が当てる確率の倍率
+  TEAMS: [
+    { bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', shoes: '#c6473a', size: 1,    rate: [1, 0, 0, 0],            fake: 0,    rear: 0,    relay: 0,   pace: 1.06, wind: 1,    quick: 1,    tight: 1.1,  react: .34, run: 2.6, mate: 1 },
+    { bib: '#2f7a4a', trim: '#1d3a2a', pants: '#dcdcd4', shoes: '#2a2a30', size: 1.04, rate: [.74, 0, .26, 0],        fake: 0,    rear: 0,    relay: 0,   pace: .88,  wind: 1.3,  quick: 1,    tight: 1,    react: .30, run: 3,   mate: .9, big: true },
+    { bib: '#d4567e', trim: '#6d2440', pants: '#34343e', shoes: '#e8e4da', size: 1.03, rate: [.16, .22, .1, .52],     fake: 0,    rear: .12,  relay: 0,   pace: .87,  wind: .95,  quick: .95,  tight: .95,  react: .26, run: 3.4, mate: .85 },
+    { bib: '#3d5f8f', trim: '#22304a', pants: '#4a4a50', shoes: '#30302f', size: 1.13, rate: [.3, .22, .24, .24],     fake: .6,   rear: .15,  relay: 0,   pace: .86,  wind: .95,  quick: .9,   tight: .9,   react: .22, run: 3.6, mate: .75 },
+    { bib: '#c23a2e', trim: '#4a1512', pants: '#1f1f26', shoes: '#f0c040', size: 1.06, rate: [.28, .16, .26, .3],     fake: .25,  rear: .45,  relay: .5,  pace: .78,  wind: .72,  quick: .72,  tight: .82,  react: .18, run: 4.1, mate: .65 },
+  ],
 
   // 球の種類。time=届くまでの時間、perfect/early/late=受ける判定の幅、hump=山の高さ、y=届く高さ（顔には届かせない）
   BALL: {
@@ -25,13 +37,11 @@ export const CFG = {
   SPEED_UP: 0.02,        // 1球ごとに届く時間が縮む割合
 
   // 回転。曲がる向きへよけると、球がついてくる
-  SPIN_FROM: 3,           // 4球目から混ざる
   SPIN_WIDE: 1.5,         // ふくらむ幅
   SPIN_FIRST: 1.18,       // 初めての回転は遅くする
 
   // 外野からの球。味方の声と影で知らせてから投げる
   REAR_FROM: 4,           // 5球目から混ざる
-  REAR_RATE: 0.28,        // 混ざる割合（続けては来ない）
   REAR_BY: 6,             // 7球目までに必ず1回は来る
   REAR_LOB: 0.6,          // 前の相手が構える長さ
   REAR_PASS: 0.9,         // 頭の上を越えて外野へ渡る時間
@@ -48,7 +58,6 @@ export const CFG = {
 
   // かけひき（球の番号は0から）
   FAKE_FROM: 4,           // 5球目から見せかけの構えが混ざる
-  FAKE_RATE: 0.3,         // 混ざる割合
   FAKE_LEFT: 0.52,        // 本当の構えに変わってから投げるまで
   FAKE_WIND: 1.45,
   VARY_FROM: 3,           // 4球目から緩急がつく
@@ -101,13 +110,11 @@ export const CFG = {
   // 相手
   WINDUP: 1.0,
   READY: 0.55,
-  OPP_REACT: 0.34,
-  OPP_RUN: 2.7,
   OPP_REACT_DOWN: 0.02,   // 1人減るごとに、相手の反応が速くなる
   OPP_Z: -8.3,            // 投げる人が立つ位置
   SIDE_RADIUS: 0.36,      // 狙っていない相手に当たる幅
 
-  // 端末への負荷
+  // 端末への負荷。重い端末では、画素、影、後ろの木、遠くの人の動きの順に減らす
   DPR_MOBILE: 1.5,
   DPR_DESKTOP: 2,
   DPR_MIN: 0.85,

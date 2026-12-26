@@ -13,7 +13,8 @@ const lat = Array.from({ length: 4096 }, rnd);
 const vn = (x, y, wrap = 64) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v), g = (a, b) => lat[((((b % wrap) + wrap) % wrap) * 64 + (((a % wrap) + wrap) % wrap)) & 4095]; return (g(X, Y) * (1 - s) + g(X + 1, Y) * s) * (1 - t) + (g(X, Y + 1) * (1 - s) + g(X + 1, Y + 1) * s) * t; };
 const fbm = (x, y, o = 4, wrap = 64) => { let v = 0, a = .5, s = 0; for (let i = 0; i < o; i++) { v += a * vn(x, y, wrap); s += a; a *= .5; x *= 2; y *= 2; wrap = Math.min(64, wrap * 2); } return v / s; };
 
-export function createWorld(canvas, mobile) {
+export function createWorld(canvas, mobile, tier = 0) {
+  const low = tier > 2;
   const r = new T.WebGLRenderer({ canvas, antialias: !mobile || devicePixelRatio < 2, powerPreference: 'high-performance', stencil: false });
   r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
   r.shadowMap.enabled = true; r.shadowMap.type = mobile ? T.PCFShadowMap : T.PCFSoftShadowMap;
@@ -22,7 +23,7 @@ export function createWorld(canvas, mobile) {
   scene.background = new T.Color('#dfe9ee'); scene.fog = new T.Fog('#d9e2e4', 22, 120);
   scene.add(new T.HemisphereLight('#c9e2ff', '#c79a68', 1.55));
   const sun = new T.DirectionalLight('#ffedcf', 3.6); sun.position.set(-7.5, 10, -1); sun.target.position.set(0, 0, -4); scene.add(sun, sun.target);
-  sun.castShadow = true; const sc = sun.shadow.camera; sc.left = -7.5; sc.right = 7.5; sc.top = 6; sc.bottom = -6; sc.near = 1; sc.far = 26; sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .012; sun.shadow.radius = 2;
+  sun.castShadow = true; const sc = sun.shadow.camera; sc.left = -7.5; sc.right = 7.5; sc.top = 6; sc.bottom = -6; sc.near = 1; sc.far = 26; sun.shadow.mapSize.setScalar(low ? 512 : mobile ? 1024 : 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .012; sun.shadow.radius = 2;
 
   // 空と雲
   const sky = canvasTex(512, 256, (g, w, h) => {
@@ -93,7 +94,7 @@ export function createWorld(canvas, mobile) {
   for (const z of [-17.4, -16.3]) { for (const x of [4.4, 7.6]) rod(x, 0, 2.1, z, .04, '#b8763a'); bar(6, 2.1, z, 3.2, 0, .03, '#b8763a'); } for (let i = 0; i <= 10; i++) bar(4.4 + i * .32, 2.1, -16.85, 1.1, 1, .018, '#b9a184');
   const std = new T.MeshLambertMaterial({ vertexColors: true }), yard = new T.Mesh(merge(s), std); yard.matrixAutoUpdate = false; scene.add(yard);
 
-  // 木：葉のかたまりの絵を重ねる
+  let back; // 木：葉のかたまりの絵を重ねる
   const leaf = canvasTex(256, 256, (g) => { g.translate(128, 128); for (let i = 0; i < 620; i++) { const a = rnd() * 6.28, q = Math.pow(rnd(), .6) * 112, x = Math.cos(a) * q, y = Math.sin(a) * q, l = 26 + rnd() * 22 - y * .06; g.save(); g.translate(x, y); g.rotate(rnd() * 6.28); g.fillStyle = `hsl(${88 + rnd() * 24} ${24 + rnd() * 14}% ${l}%)`; g.beginPath(); g.ellipse(0, 0, 9 + rnd() * 5, 4 + rnd() * 2.5, 0, 0, 7); g.fill(); g.restore(); } });
   { const pos = [], uv = [], nor = [], col = [], id = [], tr = [];
     const card = (x, y, z, q, nx, ny, nz, v) => { const a = rnd() * 6.28, t = (rnd() - .5) * .9, k = pos.length / 3; for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = (u * Math.cos(a) - w * Math.sin(a)) * q, Y = (u * Math.sin(a) + w * Math.cos(a)) * q; pos.push(x + X * Math.cos(t), y + Y, z + X * Math.sin(t)); uv.push((u + 1) / 2, (w + 1) / 2); nor.push(nx, ny, nz); col.push(v, v, v * .92); } id.push(k, k + 1, k + 2, k, k + 2, k + 3); };
@@ -105,13 +106,13 @@ export function createWorld(canvas, mobile) {
     // 裏面でも法線を反転させない（葉は両側とも光を受ける）
     const lm = new T.MeshLambertMaterial({ map: leaf, vertexColors: true, alphaTest: .45, side: T.DoubleSide }); lm.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;'); };
     const wood = new T.Group(); wood.add(new T.Mesh(g, lm), new T.Mesh(merge(tr), std)); scene.add(wood);
-    const back = wood.clone(); back.rotation.y = Math.PI; back.position.set(2, 0, -6); scene.add(back); } // 後ろ側の並木（顔を映す時の背景）
+    back = wood.clone(); back.rotation.y = Math.PI; back.position.set(2, 0, -6); scene.add(back); } // 後ろ側の並木（顔を映す時の背景）
 
   // 人物
   const km = new T.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: 0 });
   // 味方5人（黄）と相手5人（紫）。架空のチーム
   const Y = { shirt: '#f2f1ec', bib: '#e8a912', trim: '#27437c', pants: '#27437c', shoes: '#3b6ea8' }, P = { shirt: '#f2f1ec', bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', shoes: '#c6473a' };
-  const add = (o, k = 1) => { const q = makeKid(o, km); q.root.scale.setScalar(k); scene.add(q.root, q.skin); return q; }, far = mobile ? .45 : .7;
+  const add = (o, k = 1) => { const q = makeKid(o, km); q.size = k; q.root.scale.setScalar(k); scene.add(q.root, q.skin); return q; }, far = low ? .34 : mobile ? .45 : .7;
   const mates = [add({ ...Y, skin: '#e8b48f', hair: '#33221b', hairDark: '#170e0b', number: '1' }),
     add({ ...Y, skin: '#dba27c', hair: '#241a17', hairDark: '#0e0908', style: 'short', number: '2', lod: far }, 1.05), add({ ...Y, skin: '#efc3a2', hair: '#4a3020', hairDark: '#2a1a10', style: 'bob', number: '3', lod: far }, .96),
     add({ ...Y, skin: '#c98e68', hair: '#1d1512', hairDark: '#0b0706', style: 'short', number: '4', lod: far }, 1.02), add({ ...Y, skin: '#e6b590', hair: '#2b1d17', hairDark: '#140c09', cap: '#e8a912', number: '5', lod: far }, .99)];
@@ -167,11 +168,16 @@ export function createWorld(canvas, mobile) {
       dome.rotation.y = Math.PI + Math.sin(performance.now() / 90000) * .05;
     },
     // 重い端末では影を先に止め、足元の陰りだけにする
-    lighten() { if (W.dpr > 1.01) W.dpr = Math.max(1, W.dpr - .25); else if (sun.castShadow) { sun.castShadow = false; footS = 1.05; } else if (W.dpr > CFG.DPR_MIN) W.dpr = CFG.DPR_MIN; else return; W.resize(); },
+    tier: 0,
+    lighten() {
+      const n = ++W.tier; if (n === 1) W.dpr = Math.min(W.dpr, 1.25); else if (n === 2) W.dpr = Math.min(W.dpr, 1); else if (n === 3) { sun.castShadow = false; footS = 1.05; } else if (n === 4) { back.visible = false; W.half = true; } else if (n === 5) W.dpr = Math.min(W.dpr, CFG.DPR_MIN); else if (n === 6) W.slow = true; else W.tier = 6;
+      W.resize();
+    },
+    team(c) { for (const k of [...opps, rear]) { k.tint(c); k.root.scale.setScalar(k.size * c.size); } },
     dpr: Math.min(devicePixelRatio || 1, mobile ? CFG.DPR_MOBILE : CFG.DPR_DESKTOP),
     resize() { const w = innerWidth, h = innerHeight; r.setPixelRatio(W.dpr); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dm.uniforms.h.value = h * W.dpr * 1.05; },
     render() { cam.getWorldDirection(dir); const c = cam.position; for (const k of kids) { const p = k.root.position; k.near = p.distanceTo(c) < 6; k.skin.visible = k.root.visible && (p.x - c.x) * dir.x + (p.z - c.z) * dir.z > -1.2; } r.render(scene, cam); },
   };
-  W.resize(); W.fx(0);
+  W.resize(); while (W.tier < tier) W.lighten(); W.fx(0);
   return W;
 }

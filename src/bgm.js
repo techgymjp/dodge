@@ -14,12 +14,14 @@ export function renderBgm(SR) {
   let sd = 9; const rnd = () => (sd = (sd * 16807) % 2147483647) / 1073741823.5 - 1;
   // 終わりの余韻を頭へ回し、つなぎ目をなくす
   const put = (t, len, f) => { const s = Math.round(t * SR), n = Math.round(len * SR); for (let i = 0; i < n; i++) out[(s + i) % L] += f(i / SR, i) * Math.min(1, (n - i) / 150); };
+  // 同じ音は1回だけ作って使い回す（起動を速くするため）
+  const made = {}, note = (key, t, v, len, f) => { const n = Math.round(len * SR), w = made[key] ??= Float32Array.from({ length: n }, (_, i) => f(i / SR) * Math.min(1, (n - i) / 150)), s = Math.round(t * SR); for (let i = 0; i < n; i++) out[(s + i) % L] += w[i] * v; };
   const time = (bar, e) => (bar * 4 + Math.floor(e / 2) + (e % 2 ? .56 : 0)) * BEAT; // 少し跳ねる
-  const marimba = (t, m, v) => { const w = TAU * hz(m); put(t, .5, x => (Math.sin(w * x) * Math.exp(-x * 7) + .28 * Math.sin(w * 4 * x) * Math.exp(-x * 24)) * v * Math.min(1, x * 500)); };
-  const reed = (t, m, d, v) => { const w = TAU * hz(m); put(t, d + .05, x => { const q = w * x + .035 * w / 100 * Math.sin(TAU * 5.5 * x); return (Math.sin(q) + .35 * Math.sin(2 * q) + .2 * Math.sin(3 * q)) * v * Math.min(1, x * 60) * Math.min(1, (d + .05 - x) * 25); }); };
-  const pluck = (t, m, v) => { const w = TAU * hz(m); put(t, .2, x => (Math.sin(w * x) + .5 * Math.sin(2 * w * x) + .3 * Math.sin(3 * w * x)) * Math.exp(-x * 19) * v * Math.min(1, x * 400)); };
-  const bass = (t, m, v) => { const w = TAU * hz(m); put(t, .36, x => (Math.sin(w * x) + .4 * Math.sin(2 * w * x) + .12 * Math.sin(3 * w * x)) * Math.exp(-x * 6) * v * Math.min(1, x * 250)); };
-  const kick = t => put(t, .16, x => Math.sin(TAU * (52 * x + 2.2 * (1 - Math.exp(-x * 45)))) * Math.exp(-x * 20) * .5);
+  const marimba = (t, m, v) => { const w = TAU * hz(m); note('m' + m, t, v, .5, x => (Math.sin(w * x) * Math.exp(-x * 7) + .28 * Math.sin(w * 4 * x) * Math.exp(-x * 24)) * Math.min(1, x * 500)); };
+  const reed = (t, m, d, v) => { const w = TAU * hz(m); note('r' + m + '/' + d, t, v, d + .05, x => { const q = w * x + .035 * w / 100 * Math.sin(TAU * 5.5 * x); return (Math.sin(q) + .35 * Math.sin(2 * q) + .2 * Math.sin(3 * q)) * Math.min(1, x * 60) * Math.min(1, (d + .05 - x) * 25); }); };
+  const pluck = (t, m, v) => { const w = TAU * hz(m); note('p' + m, t, v, .2, x => (Math.sin(w * x) + .5 * Math.sin(2 * w * x) + .3 * Math.sin(3 * w * x)) * Math.exp(-x * 19) * Math.min(1, x * 400)); };
+  const bass = (t, m, v) => { const w = TAU * hz(m); note('b' + m, t, v, .36, x => (Math.sin(w * x) + .4 * Math.sin(2 * w * x) + .12 * Math.sin(3 * w * x)) * Math.exp(-x * 6) * Math.min(1, x * 250)); };
+  const kick = t => note('k', t, 1, .16, x => Math.sin(TAU * (52 * x + 2.2 * (1 - Math.exp(-x * 45)))) * Math.exp(-x * 20) * .5);
   const hiss = (t, d, k, v) => { let p = 0; put(t, d, x => { const n = rnd(), h = n - p; p = n; return h * Math.exp(-x * k) * v; }); };
   const clap = t => { for (const o of [0, .011, .023]) hiss(t + o, .09, 45, .12); };
   TUNE.forEach((bar, b) => {

@@ -43,13 +43,9 @@ function loft(rings, { seg = 20, sub = 5, fold = 0, shade } = {}) {
 const sph = (r, x, y, z, c, sx = 1, sy = 1, sz = 1, d = 12) => [new T.SphereGeometry(r, d = Math.max(6, Math.round(d * LOD)), Math.max(4, Math.round(d * .7))), c, at(x, y, z, sx, sy, sz)];
 const strands = (base, dark) => { const a = new T.Color(base), b = new T.Color(dark); return (h, y) => a.clone().lerp(b, Math.min(1, Math.max(0, .5 + .32 * Math.sin(h * 23 + Math.sin(y * 30) * .6) + .25 * Math.sin(h * 41 + 2)))); };
 
-// 顔の表面の奥行きを測っておき、口と眉をぴったり沿わせる（2人とも同じ形なので1回だけ）
-const GX = 9, GY = 25; let faceGrid;
-function measure(g) {
-  const m = new T.Mesh(g), r = new T.Raycaster(), o = new T.Vector3(), d = new T.Vector3(0, 0, -1), out = [];
-  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { r.set(o.set(.00013 + i / (GX - 1) * .036, .03 + j / (GY - 1) * .118, 1), d); out.push(r.intersectObject(m)[0]?.point.z ?? .08); }
-  return out;
-}
+// 顔の表面の奥行き。口と眉をぴったり沿わせるのに使う。起動を速くするため、測った値を書いておく
+// 頭の形を変えたら、正面（+z）から見た表面の奥行きを測り直すこと（単位は1/100000m、横9×縦25）
+const GX = 9, GY = 25, faceGrid = [8703,8651,8526,8349,8135,7888,7606,7273,6869,8723,8685,8594,8458,8284,8072,7818,7507,7134,8841,8807,8727,8607,8448,8246,7995,7697,7341,9046,9009,8927,8803,8633,8419,8168,7875,7530,9265,9222,9134,8993,8809,8587,8333,8041,7706,9437,9387,9284,9137,8948,8724,8479,8202,7875,9545,9485,9372,9220,9037,8836,8614,8359,8041,9652,9554,9418,9245,9089,8921,8738,8516,8222,9989,9811,9602,9300,9150,8995,8866,8666,8399,10482,10206,9830,9395,9225,9076,8964,8782,8536,10984,10542,10030,9496,9279,9125,9018,8848,8608,11303,10747,10170,9551,9298,9128,9008,8831,8596,11138,10611,10063,9511,9251,9070,8919,8728,8483,10865,10374,9921,9419,9165,8949,8772,8553,8307,10551,10160,9758,9310,9027,8778,8560,8320,8082,10340,9989,9611,9183,8863,8566,8292,8039,7809,10174,9848,9514,9109,8779,8461,8173,7913,7691,10025,9745,9455,9070,8765,8467,8168,7921,7694,9883,9674,9427,9165,8895,8650,8387,8144,7903,9807,9635,9479,9264,9049,8855,8607,8375,8113,9755,9655,9543,9383,9218,9041,8815,8569,8296,9702,9630,9539,9419,9264,9099,8875,8630,8343,9567,9512,9449,9340,9199,9043,8820,8577,8297,9377,9342,9286,9192,9062,8911,8701,8464,8189,9199,9167,9115,9030,8903,8758,8554,8319,8055].map(v => v / 1e5);
 
 export function makeKid({ skin, hair, hairDark, shirt, bib, trim, pants, cap, style, shoes, number, lod = 1 }, mat) {
   LOD = lod;
@@ -79,7 +75,7 @@ export function makeKid({ skin, hair, hairDark, shirt, bib, trim, pants, cap, st
   const skull = loft([[.0, .012, .015, .035], [.008, .034, .038, .032], [.03, .055, .062, .022], [.065, .069, .08, .012], [.105, .076, .092, .002], [.15, .077, .095, -.004], [.19, .068, .083, -.008], [.215, .04, .05, -.01], [.223, .004, .004, -.01]], { seg: 64, sub: 6,
     shade: (h, y) => { const x = Math.sin(h) * .072, f = Math.cos(h) > 0 ? 1 : 0; return tint(skin, '#e0705c', f * (.34 * (g2(x, y, .04, .075, .018, .014) + g2(x, y, -.04, .075, .018, .014)) + .22 * g2(x, y, 0, .08, .012, .01))).lerp(new T.Color('#7a4534'), f * .28 * (g2(x, y, .031, .102, .017, .007) + g2(x, y, -.031, .102, .017, .007))); } });
   { const q = skull.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) > .02) q.setZ(i, q.getZ(i) + sculpt(q.getX(i), q.getY(i))); skull.computeVertexNormals(); }
-faceGrid ||= measure(skull);
+
   const faceZ = (x, y) => { const u = Math.min(GX - 1.001, Math.abs(x) / .036 * (GX - 1)), v = Math.min(GY - 1.001, Math.max(0, (y - .03) / .118 * (GY - 1))), i = u | 0, j = v | 0, a = u - i, b = v - j, g = (m, n) => faceGrid[n * GX + m]; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
   const st = strands(hair, hairDark), nose = tint(skin, '#d06a54', .18).getStyle(), face = [[skull, skin], sph(.0065, -.0085, .078, .098, nose, 1, .85, 1), sph(.0065, .0085, .078, .098, nose, 1, .85, 1), sph(.0028, -.0055, .0735, .1005, '#5a2a20', 1.2, .6, 1, 6), sph(.0028, .0055, .0735, .1005, '#5a2a20', 1.2, .6, 1, 6),
     sph(.021, -.078, .097, -.006, skin, .38, 1.05, .7), sph(.021, .078, .097, -.006, skin, .38, 1.05, .7), sph(.012, -.0835, .097, -.002, nose, .3, 1.05, .7, 8), sph(.012, .0835, .097, -.002, nose, .3, 1.05, .7, 8)];
@@ -139,6 +135,12 @@ faceGrid ||= measure(skull);
   };
   const kid = { root, body, hips, upper, head, armR: arm(-1), armL: arm(1), legR: leg(-1), legL: leg(1), target: {}, ik: {}, look: null, face: 'calm', hop: 0, clock: Math.random() * 9 };
   kid.skin = bake(root, mat); kid.mouth = mouth; kid.show = v => { root.visible = kid.skin.visible = v; };
+  // 体操着の色を塗り替える。元の色との比（しわの濃淡）は残す
+  kid.tint = c => {
+    const a = kid.skin.geometry.attributes.color, d = a.array;
+    if (!kid.paint) { const B = [['bib', bib], ['trim', trim], ['pants', pants], ['shoes', shoes]].map(([k, v]) => [k, new T.Color(v)]); kid.paint = []; for (let i = 0; i < d.length; i += 3) for (const [k, b] of B) { const q = d[i + 1] / b.g; if (q > .4 && q < 1.5 && Math.abs(d[i] / b.r - q) < .03 * q && Math.abs(d[i + 2] / b.b - q) < .03 * q) { kid.paint.push([i, k, q]); break; } } }
+    const N = {}; for (const k of ['bib', 'trim', 'pants', 'shoes']) N[k] = new T.Color(c[k]); for (const [i, k, q] of kid.paint) { d[i] = N[k].r * q; d[i + 1] = N[k].g * q; d[i + 2] = N[k].b * q; } a.needsUpdate = true;
+  };
   rig(kid, { eyes: iris, lidU, lidL, brows, setMouth }, tail);
   return kid;
 }

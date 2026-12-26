@@ -31,13 +31,23 @@
   <h1><span data-t="title">ドッジボール</span><small data-t="sub">最後の1人</small></h1>
   <nav>
     <button id="start" class="main" disabled><span data-t="start">はじめる</span></button>
+    <button id="daily"><span data-t="daily">今日のピンチ</span></button>
     <button id="how" data-t="how">遊び方</button>
   </nav>
+  <p id="nogl" data-t="nogl" hidden></p>
   <div class="corner">
     <select id="lang" aria-label="Language"></select>
     <button id="mute" data-a="sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
   </div>
 </main>
+
+<section id="pick" hidden>
+  <div class="sheet">
+    <h2 data-t="pick"></h2>
+    <ol id="teams"></ol>
+    <button class="main" id="pback" data-t="back"></button>
+  </div>
+</section>
 
 <section id="help" hidden>
   <div class="sheet">
@@ -53,6 +63,7 @@
     <p data-t="popT"></p>
     <p data-t="rule"></p>
     <p data-t="ruleB"></p>
+    <p data-t="dailyT"></p>
     <dl class="pc"><dt data-t="keys"></dt><dd><kbd>←</kbd><kbd>→</kbd> <span data-t="dodge"></span></dd><dd><kbd>Space</kbd> <span data-t="catch"></span></dd><dd><kbd>↑</kbd> <span data-t="throw"></span></dd></dl>
     <button id="back" class="main" data-t="back"></button>
   </div>
@@ -61,7 +72,7 @@
 <section id="result" hidden>
   <div class="total"><h2 id="rw"></h2><p class="vs"><b id="rm">5</b><i>-</i><b id="ro">0</b></p><p class="solo"><span data-t="solo"></span> <b id="rs"></b></p><p id="rb"></p></div>
   <nav>
-    <button id="again" class="main" data-t="again"></button>
+    <button id="again" class="main"></button>
     <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg><span data-t="share"></span></button>
     <button id="home" data-t="home"></button>
   </nav>
