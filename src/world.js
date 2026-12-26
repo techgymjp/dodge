@@ -34,10 +34,10 @@ export function createWorld(canvas, mobile) {
     }
     g.putImageData(im, 0, 0);
   });
-  const dome = new T.Mesh(new T.SphereGeometry(140, 24, 12, 0, Math.PI, 0, Math.PI / 2), new T.MeshBasicMaterial({ map: sky, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false })); dome.rotation.y = Math.PI; dome.position.y = -4; dome.renderOrder = -5; scene.add(dome);
+  sky.wrapS = T.MirroredRepeatWrapping; sky.repeat.x = 2; const dome = new T.Mesh(new T.SphereGeometry(140, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshBasicMaterial({ map: sky, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false })); dome.rotation.y = Math.PI; dome.position.y = -4; dome.renderOrder = -5; scene.add(dome);
   // 遠くの山
   const hill = new T.Shape(); hill.moveTo(-90, -3); for (let x = -90; x <= 90; x += 2) hill.lineTo(x, 4 + 11 * fbm(x / 26 + 20, 2, 4)); hill.lineTo(90, -3);
-  const hills = new T.Mesh(new T.ShapeGeometry(hill), new T.MeshBasicMaterial({ color: '#8ba6ae', fog: false })); hills.position.z = -95; scene.add(hills);
+  const hills = new T.Mesh(new T.ShapeGeometry(hill), new T.MeshBasicMaterial({ color: '#8ba6ae', fog: false })); hills.position.z = -95; scene.add(hills); const hb = hills.clone(); hb.position.z = 95; hb.rotation.y = Math.PI; scene.add(hb);
 
   // 土のグラウンド
   const N0 = 512, sand = canvasTex(N0, N0, (g, w) => {
@@ -104,13 +104,14 @@ export function createWorld(canvas, mobile) {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(id);
     // 裏面でも法線を反転させない（葉は両側とも光を受ける）
     const lm = new T.MeshLambertMaterial({ map: leaf, vertexColors: true, alphaTest: .45, side: T.DoubleSide }); lm.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;'); };
-    scene.add(new T.Mesh(g, lm), new T.Mesh(merge(tr), std)); }
+    const wood = new T.Group(); wood.add(new T.Mesh(g, lm), new T.Mesh(merge(tr), std)); scene.add(wood);
+    const back = wood.clone(); back.rotation.y = Math.PI; back.position.set(2, 0, -6); scene.add(back); } // 後ろ側の並木（顔を映す時の背景）
 
   // 人物
-  const km = new T.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: 0 });
+  const km = new T.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: 0 });
   const me = makeKid({ skin: '#e8b48f', hair: '#33221b', hairDark: '#170e0b', shirt: '#f2f1ec', bib: '#e8a912', trim: '#27437c', pants: '#27437c', shoes: '#3b6ea8', number: '1' }, km);
   me.root.rotation.y = Math.PI; scene.add(me.root);
-  const opp = makeKid({ skin: '#dba079', hair: '#2a1d18', hairDark: '#120b09', shirt: '#f2f1ec', bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', cap: '#6a3aa8', shoes: '#c6473a' }, km);
+  const opp = makeKid({ skin: '#dba079', hair: '#2a1d18', hairDark: '#120b09', shirt: '#f2f1ec', bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', cap: '#6a3aa8', shoes: '#c6473a', number: '5' }, km);
   opp.root.position.z = CFG.OPP_Z; opp.root.scale.setScalar(1.12); scene.add(opp.root);
 
   // 球：ゴムの細かい凹凸と、はぎ目

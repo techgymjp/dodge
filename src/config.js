@@ -63,7 +63,10 @@ export const CFG = {
   PERFECT_BOOST: 1.25,    // ぴったり受けた次の1球
   AIM_ASSIST: 0.7,        // 0=なし 1=必ず相手へ
   AIM_RANGE: 2.4,
+  RELEASE: 0.12,          // はじいてから手を離すまで
   HIT_RADIUS: 0.58,
+
+  CLOSEUP: 1.55,          // 当たった人の顔を映す長さ
 
   // 相手
   WINDUP: 1.05,
