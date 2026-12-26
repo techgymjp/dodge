@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- ホーム画面に出るアプリ名。既定は英語、各言語は values-<言語>/strings.xml（src/i18n.js のゲーム名と同じ） -->
+    <string name="app_name">گیند سے بچو</string>
+    <string name="title_activity_main">گیند سے بچو</string>
+</resources>

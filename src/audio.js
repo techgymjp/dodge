@@ -62,8 +62,9 @@ export function loadAudio() {
   } catch { ctx = null; } // 音が使えない環境でも遊べるようにする
 }
 export const loadedSounds = () => Object.keys(buf).length;
-let woke = -1e4;
-export function unlock() { woke = performance.now(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+let woke = -1e4, held = false;
+export function hold(on) { if (on === held) return; held = on; if (on) sleep(); else unlock(); } // 一時停止と広告の間は、画面に触れても音を出さない
+export function unlock() { if (held) return; woke = performance.now(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
 export function sleep() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
 export function play(name, vol = 1, rate = 1) {
   if (!ctx || muted || (ctx.state !== 'running' && performance.now() - woke > 200)) return; // 最初のひと押しで鳴る笛は、音の準備が整いしだい鳴らす

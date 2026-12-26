@@ -24,6 +24,7 @@
 <div id="hud" aria-hidden="true">
 <b id="hm">1</b><time id="ht">40</time><b id="ho">5</b>
 </div>
+<button id="hold" data-a="pause"><svg viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="4"/></svg></button>
 <div id="word" aria-live="polite"><b></b><i></i></div>
 <div id="hint"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg><span></span></div>
 
@@ -66,7 +67,23 @@
     <p data-t="dailyT"></p>
     <dl class="pc"><dt data-t="keys"></dt><dd><kbd>←</kbd><kbd>→</kbd> <span data-t="dodge"></span></dd><dd><kbd>Space</kbd> <span data-t="catch"></span></dd><dd><kbd>↑</kbd> <span data-t="throw"></span></dd></dl>
     <button id="back" class="main" data-t="back"></button>
+    <p id="legal" hidden><a id="policy" data-t="privacy" target="_blank" rel="noopener"></a><button id="adset" data-t="adSet" hidden></button><span id="ver"></span></p>
   </div>
+</section>
+
+<section id="pause" hidden>
+  <h2 data-t="pause"></h2>
+  <nav>
+    <button id="resume" class="main" data-t="resume"></button>
+    <button id="quit" data-t="home"></button>
+  </nav>
+</section>
+
+<section id="redo" hidden>
+  <nav>
+    <button id="watch" class="main"></button>
+    <button id="skip"><span data-t="toResult"></span> <b id="left"></b></button>
+  </nav>
 </section>
 
 <section id="result" hidden>

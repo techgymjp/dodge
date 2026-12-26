@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.dodge",
+  "appName": "Dodgeball",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#a9e0fb"
+  }
+}
