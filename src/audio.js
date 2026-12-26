@@ -36,6 +36,8 @@ const recipes = {
     return v; }; }],
   whistle: [0.5, () => { const a = noise(.6); return t => { const e = Math.min(1, t * 60) * Math.min(1, (.5 - t) * 14); return (Math.sin(TAU * 2350 * t + 5 * Math.sin(TAU * 32 * t)) * .22 + a() * .05) * e; }; }],
   chime: [0.6, () => t => [1047, 2094, 3141].reduce((v, f, i) => v + Math.sin(TAU * f * t) * Math.exp(-t * (7 + i * 5)) * [.3, .12, .06][i], 0) * Math.min(1, t * 400)],
+  // 味方が戻る時の、はずむ上り調子
+  back: [0.8, () => { const a = noise(.7), b = noise(.25); return t => { let v = 0; [523, 659, 784, 1047, 1319].forEach((f, i) => { const s = t - i * .07; if (s > 0) v += (Math.sin(s * f * TAU) + .35 * Math.sin(s * f * 2 * TAU)) * Math.exp(-s * 8) * .2; }); for (const c of [.36, .52]) { const s = t - c; if (s > 0) v += (a() - b()) * Math.exp(-s * 38) * .7; } return v; }; }],
   tap: [0.09, () => t => Math.sin(TAU * 620 * t) * Math.exp(-t * 60) * .35],
 };
 let SR = 44100;

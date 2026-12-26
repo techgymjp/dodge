@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ドッジボール - 最後の1人</title>
-<meta name="description" content="よけるか、受けるか。受けたら投げ返す、指1本の3Dドッジボール。">
+<meta name="description" content="内野に残ったのは自分だけ。受けて当てれば仲間が戻る、逆転ドッジボール。">
 <meta name="theme-color" content="#2f9be8">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ドッジボール - 最後の1人">
-<meta property="og:description" content="よけるか、受けるか。受けたら投げ返す、指1本の3Dドッジボール。">
+<meta property="og:description" content="内野に残ったのは自分だけ。受けて当てれば仲間が戻る、逆転ドッジボール。">
 <meta property="og:url" content="https://techgymjp.github.io/dodge/">
 <meta property="og:image" content="https://techgymjp.github.io/dodge/ogp.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,8 +21,7 @@
 <canvas id="c"></canvas>
 
 <div id="hud" aria-hidden="true">
-  <ol id="pips"></ol>
-  <p><span data-t="caught"></span><b id="hc">0</b><span data-t="hits"></span><b id="hh">0</b></p>
+<b id="hm">1</b><time id="ht">40</time><b id="ho">5</b>
 </div>
 <div id="word" aria-live="polite"><b></b><i></i></div>
 <div id="hint"><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg><span></span></div>
@@ -51,13 +50,14 @@
     <div class="tells" id="tells"></div>
     <p data-t="popT"></p>
     <p data-t="rule"></p>
+    <p data-t="ruleB"></p>
     <dl class="pc"><dt data-t="keys"></dt><dd><kbd>←</kbd><kbd>→</kbd> <span data-t="dodge"></span></dd><dd><kbd>Space</kbd> <span data-t="catch"></span></dd><dd><kbd>↑</kbd> <span data-t="throw"></span></dd></dl>
     <button id="back" class="main" data-t="back"></button>
   </div>
 </section>
 
 <section id="result" hidden>
-  <div class="total"><div><b id="rc">0</b><span data-t="caught"></span></div><div><b id="rh">0</b><span data-t="hits"></span></div><p id="rb"></p></div>
+  <div class="total"><h2 id="rw"></h2><p class="vs"><b id="rm">5</b><i>-</i><b id="ro">0</b></p><p class="solo"><span data-t="solo"></span> <b id="rs"></b></p><p id="rb"></p></div>
   <nav>
     <button id="again" class="main" data-t="again"></button>
     <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg><span data-t="share"></span></button>

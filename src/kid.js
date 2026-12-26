@@ -2,22 +2,31 @@ import * as T from '../vendor/three.module.min.js';
 // 小学校高学年くらいの体つき（約6頭身）。+z を向く。形はすべて断面をつないで作る。
 const C = new T.Color();
 export function merge(parts) {
-  let n = 0; const gs = parts.map(([g, color, m]) => { const q = g.index ? g.toNonIndexed() : g; if (m) q.applyMatrix4(m); n += q.attributes.position.count; return [q, color]; });
-  const p = new Float32Array(n * 3), nn = new Float32Array(n * 3), c = new Float32Array(n * 3); let o = 0;
-  for (const [g, color] of gs) {
+  let n = 0, m = 0; for (const [g, , mt] of parts) { if (mt) g.applyMatrix4(mt); n += g.attributes.position.count; m += g.index ? g.index.count : g.attributes.position.count; }
+  const p = new Float32Array(n * 3), nn = new Float32Array(n * 3), c = new Float32Array(n * 3), ix = new Uint32Array(m); let o = 0, q = 0;
+  for (const [g, color] of parts) {
     const k = g.attributes.position.count; p.set(g.attributes.position.array, o * 3); nn.set(g.attributes.normal.array, o * 3);
     if (g.attributes.color) c.set(g.attributes.color.array, o * 3); else { C.set(color); for (let i = 0; i < k; i++) C.toArray(c, (o + i) * 3); }
+    if (g.index) for (const v of g.index.array) ix[q++] = v + o; else for (let i = 0; i < k; i++) ix[q++] = i + o;
     o += k;
   }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(nn, 3)); g.setAttribute('color', new T.BufferAttribute(c, 3));
+  const g = new T.BufferGeometry(), A = (n, a) => g.setAttribute(n, new T.BufferAttribute(a, 3)); A('position', p); A('normal', nn); A('color', c); g.setIndex(new T.BufferAttribute(ix, 1));
   return g;
 }
+// 体の部品を1つの網にまとめる。人が10人いても描画は1人1回で済む
+function bake(root, mat) {
+  const ms = []; root.traverse(o => { if (o.isMesh && o.material === mat && !o.userData.live) ms.push(o); });
+  const bones = ms.map(m => m.parent), g = merge(ms.map(m => [m.geometry, '#fff'])), n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4); let o = 0;
+  ms.forEach((m, b) => { for (let i = 0; i < m.geometry.attributes.position.count; i++, o++) { si[o * 4] = b; sw[o * 4] = 1; } m.removeFromParent(); m.geometry.dispose(); });
+  g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+  const k = new T.SkinnedMesh(g, mat); k.bind(new T.Skeleton(bones, bones.map(() => new T.Matrix4())), new T.Matrix4()); k.castShadow = true; k.frustumCulled = false; return k;
+}
+let LOD = 1; // 遠くにしか映らない人は形を少し粗くする
 export const at = (x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz));
 
 // rings: [y, 横半径, 奥行半径, 中心z]。上から下でも下から上でもよい。fold=布のしわ
 function loft(rings, { seg = 20, sub = 5, fold = 0, shade } = {}) {
-  const pos = [], idx = [], col = [], R = [];
+  seg = Math.max(8, Math.round(seg * LOD)); sub = Math.max(1, Math.round(sub * LOD)); const pos = [], idx = [], col = [], R = [];
   const cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < sub + (i === rings.length - 2 ? 1 : 0); j++) {
     const q = k => rings[Math.max(0, Math.min(rings.length - 1, k))], t = j / sub; R.push([0, 1, 2, 3].map(k => cr(q(i - 1)[k] || 0, q(i)[k] || 0, q(i + 1)[k] || 0, q(i + 2)[k] || 0, t)));
@@ -31,7 +40,7 @@ function loft(rings, { seg = 20, sub = 5, fold = 0, shade } = {}) {
   } });
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); if (shade) g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-const sph = (r, x, y, z, c, sx = 1, sy = 1, sz = 1, d = 12) => [new T.SphereGeometry(r, d, Math.round(d * .7)), c, at(x, y, z, sx, sy, sz)];
+const sph = (r, x, y, z, c, sx = 1, sy = 1, sz = 1, d = 12) => [new T.SphereGeometry(r, d = Math.max(6, Math.round(d * LOD)), Math.max(4, Math.round(d * .7))), c, at(x, y, z, sx, sy, sz)];
 const strands = (base, dark) => { const a = new T.Color(base), b = new T.Color(dark); return (h, y) => a.clone().lerp(b, Math.min(1, Math.max(0, .5 + .32 * Math.sin(h * 23 + Math.sin(y * 30) * .6) + .25 * Math.sin(h * 41 + 2)))); };
 
 // 顔の表面の奥行きを測っておき、口と眉をぴったり沿わせる（2人とも同じ形なので1回だけ）
@@ -42,7 +51,8 @@ function measure(g) {
   return out;
 }
 
-export function makeKid({ skin, hair, hairDark, shirt, bib, trim, pants, cap, shoes, number }, mat) {
+export function makeKid({ skin, hair, hairDark, shirt, bib, trim, pants, cap, style, shoes, number, lod = 1 }, mat) {
+  LOD = lod;
   const G = () => new T.Group(), root = G(), body = G(), hips = G(), upper = G(), head = G();
   const mesh = (parts, parent) => { const m = new T.Mesh(merge(parts), mat); m.castShadow = true; parent.add(m); return m; };
   root.add(body); body.add(hips); hips.position.y = .73; hips.add(upper); upper.position.y = .03;
@@ -57,7 +67,9 @@ export function makeKid({ skin, hair, hairDark, shirt, bib, trim, pants, cap, sh
   if (number) { // 背番号
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.font = '900 60px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(number, 32, 35);
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
-for (const b of [0, 1]) { const d = new T.Mesh(new T.CylinderGeometry(.149, .147, .13, 12, 1, true, (b ? 0 : Math.PI) - .5, 1), new T.MeshLambertMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })); d.scale.set(1, 1, .78); d.position.set(0, .16, .003); upper.add(d); }
+    const ps = [0, 1].map(b => { const g = new T.CylinderGeometry(.149, .147, .13, 10, 1, true, (b ? 0 : Math.PI) - .5, 1); g.applyMatrix4(at(0, .16, .003, 1, 1, .78)); return g; }), d = ps[0], n0 = d.attributes.position.count;
+    const g = new T.BufferGeometry(); for (const [k, z] of [['position', 3], ['normal', 3], ['uv', 2]]) g.setAttribute(k, new T.Float32BufferAttribute([...ps[0].attributes[k].array, ...ps[1].attributes[k].array], z)); g.setIndex([...d.index.array, ...Array.from(ps[1].index.array, v => v + n0)]);
+    upper.add(new T.Mesh(g, new T.MeshLambertMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
   }
 
   // 頭：眼のくぼみ、鼻、ほお、あごを盛り上げて作る
@@ -82,7 +94,7 @@ faceGrid ||= measure(skull);
   // 口：くちびる、歯、口の中。開き方と口角で形が変わる
   const MN = 14, mpos = new Float32Array(MN * 8 * 3), mcol = new Float32Array(MN * 8 * 3), mg = new T.BufferGeometry(), mid = []; ['#b8574c', '#f6f1e8', '#5a1c1c', '#c4655a'].forEach((c, k) => { C.set(c); for (let i = 0; i < MN; i++) for (const r of [0, 1]) { C.toArray(mcol, ((k * 2 + r) * MN + i) * 3); if (i < MN - 1 && !r) { const a = k * 2 * MN + i, b = a + MN; mid.push(a, b, a + 1, a + 1, b, b + 1); } } });
   mg.setAttribute('position', new T.BufferAttribute(mpos, 3)); mg.setAttribute('color', new T.BufferAttribute(mcol, 3)); mg.setAttribute('normal', new T.BufferAttribute(new Float32Array(MN * 24).map((_, i) => i % 3 === 2 ? .95 : i % 3 === 1 ? .3 : 0), 3)); mg.setIndex(mid);
-  const mouth = new T.Mesh(mg, mat); mouth.frustumCulled = false; head.add(mouth);
+  const mouth = new T.Mesh(mg, mat); mouth.frustumCulled = false; mouth.userData.live = true; head.add(mouth);
   const setMouth = (open, smile, wide, skew) => {
     for (let i = 0; i < MN; i++) {
       const u = i / (MN - 1) * 2 - 1, x = u * (.0185 + .0085 * wide), o = open * .021 * Math.pow(Math.max(0, 1 - u * u), .55), y = .0545 + (smile * .0095 + skew * u * .004) * u * u - smile * .002, th = .0036 * (1 - .75 * u * u), up = y + o * .3, dn = y - o * .7;
@@ -94,13 +106,16 @@ faceGrid ||= measure(skull);
     [loft([[.05, .066, .05, -.032], [.09, .081, .07, -.03], [.14, .083, .074, -.028]], { seg: 44, shade: st }), hair],
     [loft([[.146, .0865, .106, -.006], [.175, .086, .104, -.007], [.205, .074, .09, -.01], [.232, .044, .054, -.012], [.242, .004, .004, -.012]], { seg: 28 }), cap],
     [new T.CylinderGeometry(.078, .078, .006, 24, 1, false, -Math.PI / 2, Math.PI), cap, at(0, .152, .074, 1, 1, .95, .16)], sph(.008, 0, .243, -.012, cap));
-  else {
+  else if (style === 'short') { // 短い髪
+    face.push([loft([[.055, .066, .05, -.036], [.09, .083, .074, -.03], [.13, .0885, .094, -.02], [.17, .0885, .102, -.01], [.205, .076, .09, -.01], [.234, .046, .056, -.012], [.245, .004, .004, -.012]], { seg: 52, fold: .02, shade: st }), hair]);
+    for (let i = -3; i <= 3; i++) face.push(sph(.02, i * .021, .183 - Math.abs(i) * .004, .083 - Math.abs(i) * .008, i % 2 ? hair : hairDark, .95, 1, .55, 8));
+  } else {
     face.push([loft([[.02, .058, .035, -.058], [.05, .078, .06, -.045], [.1, .088, .086, -.026], [.15, .0905, .104, -.012], [.195, .08, .094, -.012], [.228, .048, .058, -.012], [.24, .004, .004, -.012]], { seg: 60, fold: .012, shade: st }), hair]);
     for (let i = -3; i <= 3; i++) face.push(sph(.022, i * .02, .1745 - Math.abs(i) * .005, .08 - Math.abs(i) * .007, i % 2 ? hair : hairDark, .8, 1.25, .5, 8)); // 前髪
-    face.push([new T.TorusGeometry(.021, .008, 6, 14), trim, at(0, .165, -.113, 1, 1, 1, -.5)]);
+    if (style !== 'bob') face.push([new T.TorusGeometry(.021, .008, 6, 14), trim, at(0, .165, -.113, 1, 1, 1, -.5)]);
   }
   mesh(face, head);
-  let tail; if (!cap) { tail = G(); tail.position.set(0, .165, -.115); head.add(tail); mesh([[loft([[0, .018, .018, 0], [-.03, .036, .032, -.03], [-.09, .038, .033, -.045], [-.15, .026, .022, -.04], [-.195, .004, .004, -.03]], { seg: 36, fold: .03, shade: st }), hair]], tail); }
+  let tail; if (!cap && !style) { tail = G(); tail.position.set(0, .165, -.115); head.add(tail); mesh([[loft([[0, .018, .018, 0], [-.03, .036, .032, -.03], [-.09, .038, .033, -.045], [-.15, .026, .022, -.04], [-.195, .004, .004, -.03]], { seg: 36, fold: .03, shade: st }), hair]], tail); }
 
   // 腕：肩とひじ
   const arm = s => {
@@ -123,6 +138,7 @@ faceGrid ||= measure(skull);
     g.knee = k; g.ankle = a; return g;
   };
   const kid = { root, body, hips, upper, head, armR: arm(-1), armL: arm(1), legR: leg(-1), legL: leg(1), target: {}, ik: {}, look: null, face: 'calm', hop: 0, clock: Math.random() * 9 };
+  kid.skin = bake(root, mat); kid.mouth = mouth; kid.show = v => { root.visible = kid.skin.visible = v; };
   rig(kid, { eyes: iris, lidU, lidL, brows, setMouth }, tail);
   return kid;
 }
@@ -160,20 +176,24 @@ function rig(kid, F, tail) {
     upper.rotation.set(S('ux', (t.ux || 0) + c * .22, .95) + br * .012, S('uy', uy - (t.hy ?? uy * .45), .9), S('uz', (t.uz || 0) * .78, .95) - sway * .012);
     body.rotation.z = S('bz', t.bz, 1); kid.hop *= Math.exp(-dt * 4); kid.hopT = (kid.hopT || 0) + dt; body.position.y = Math.max(0, S('y', t.y, 1.3)) + Math.abs(Math.sin(kid.hopT * 9)) * kid.hop;
     // 足：踏んだ場所に留まり、体が離れたら踏み替える
-    const air = body.position.y > .035; let drop = 9;
+    const air = body.position.y > .035; let drop = 9; if (t.run) kid.phase = (kid.phase || 0) + dt * t.run * 2.8 / sc();
     for (const L of legs) {
       spot(L, t); if (snap) { L.x = L.dx; L.z = L.dz; L.t = 1; L.yaw = root.rotation.y + L.s * .16; }
+      if (t.run) { // 走る：左右の足を交互に前へ出し、地面では後ろへ送る
+        const h = kid.phase + (L.s > 0 ? Math.PI : 0), a = root.rotation.y, z = Math.sin(h) * .36 * sc(), x = L.s * .055 * sc(), up = Math.max(0, Math.cos(h));
+        L.x = root.position.x + x * Math.cos(a) + z * Math.sin(a); L.z = root.position.z - x * Math.sin(a) + z * Math.cos(a); L.y = up * .2; L.yaw = a; L.t = 1; L.pitch = up * 1.1; continue;
+      }
       const o = legs[L.s < 0 ? 1 : 0], far = Math.hypot(L.dx - L.x, L.dz - L.z), turn = Math.abs(root.rotation.y + L.s * .16 - L.yaw);
       if (L.t >= 1 && (far > .3 || ((far > .085 || turn > .5) && o.t >= .75))) { L.t = 0; L.fx = L.x; L.fz = L.z; L.fy = L.yaw; L.dur = cl(.24 - far * .1, .13, .24) * (K > 45 ? .8 : 1); L.h = cl(.05 + far * .14, .05, .14); }
       if (L.t < 1) { L.t = Math.min(1, L.t + dt / L.dur); const e = L.t * L.t * (3 - 2 * L.t); L.x = L.fx + (L.dx - L.fx) * e; L.z = L.fz + (L.dz - L.fz) * e; L.yaw = L.fy + (root.rotation.y + L.s * .16 - L.fy) * e; L.y = Math.sin(Math.PI * L.t) * L.h; } else L.y = 0;
       if (L.t >= .4) { const q = Math.hypot(L.x - root.position.x, L.z - root.position.z) / sc() - .03; drop = Math.min(drop, Math.sqrt(Math.max(.1, .4045 - q * q))); }
     }
-    const tall = Math.min(.33 * Math.cos(c * .75) + .31 * Math.cos(c * .65), drop) + .122; hips.position.y = Math.max(.46, S('tall', tall, 1)) + br * .002;
+    const tall = Math.min(.33 * Math.cos(c * .75) + .31 * Math.cos(c * .65), drop) + .122; hips.position.y = Math.max(.46, S('tall', tall, 1)) + br * .002 + (t.run ? Math.abs(Math.sin(kid.phase)) * .045 - .02 : 0);
     root.updateWorldMatrix(true, false); body.updateWorldMatrix(false, false); hips.updateWorldMatrix(false, false); hips.getWorldQuaternion(q1);
     for (const L of legs) {
       v1.set(L.x, (.092 + L.y) * sc() + (air ? body.position.y * .85 : 0), L.z); hips.worldToLocal(v1).sub(L.g.position); const over = Math.max(0, v1.length() - .636);
       v2.set(L.s * .16, 0, 1); const fl = reach(L.g.quaternion, v1, v2, .33, .31, true); L.g.knee.rotation.set(fl, 0, 0);
-      const pt = (L.t < 1 ? Math.sin(Math.PI * Math.min(1, L.t * 1.3)) * .5 : 0) + Math.min(.8, over * 7) + (air ? .45 : 0); L.pitch += (pt - L.pitch) * Math.min(1, dt * 25);
+      const pt = (L.t < 1 ? Math.sin(Math.PI * Math.min(1, L.t * 1.3)) * .5 : 0) + Math.min(.8, over * 7) + (air ? .45 : 0); if (!t.run) L.pitch += (pt - L.pitch) * Math.min(1, dt * 25);
       q2.copy(q1).multiply(L.g.quaternion).multiply(L.g.knee.quaternion).invert(); L.g.ankle.quaternion.copy(q2).multiply(q3.setFromAxisAngle(AY, L.yaw)).multiply(q3.setFromAxisAngle(AX, L.pitch));
     }
     upper.updateWorldMatrix(false, false);
@@ -194,7 +214,7 @@ function rig(kid, F, tail) {
     if (T0 > kid.blinkAt) kid.blinkAt = T0 + 1.6 + Math.random() * 3; const bl = Math.max(0, 1 - Math.abs(kid.blinkAt - T0 - .09) / .08), open = cl(now.l * (1 - bl), 0, 1.3);
     F.lidU.rotation.x = .42 - open * 1.06 + ex * .4; F.lidL.rotation.x = .5 - now.q * .42;
     F.brows.forEach((g, i) => { const s = i ? 1 : -1; g.position.y = .1335 + now.b * .0065 - Math.max(0, now.f) * .0028 + (now.k * s > 0 ? .0035 * now.k : 0); g.position.x = .031 * s - now.f * .002 * s; g.rotation.z = now.f * .3 * s; });
-    F.setMouth(Math.max(0, now.o + (kid.face === 'joy' ? Math.sin(T0 * 19) * .13 : 0)), now.s, now.w, now.k);
+    if (kid.mouth.visible = kid.near !== false) F.setMouth(Math.max(0, now.o + (kid.face === 'joy' ? Math.sin(T0 * 19) * .13 : 0)), now.s, now.w, now.k);
     if (tail) { tail.rotation.x = spring('tail', cl(-upper.rotation.x * .7 - hpit * .6 + body.position.y * 3, -.4, .9), 11, dt, snap); tail.rotation.z = spring('tz', cl(-hyaw * .35 - body.rotation.z - (sp.hx ? sp.hx.v * .3 : 0), -.6, .6), 9, dt, snap); }
   };
   kid.pose(1); kid.plant();

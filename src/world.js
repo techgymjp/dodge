@@ -109,10 +109,15 @@ export function createWorld(canvas, mobile) {
 
   // 人物
   const km = new T.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: 0 });
-  const me = makeKid({ skin: '#e8b48f', hair: '#33221b', hairDark: '#170e0b', shirt: '#f2f1ec', bib: '#e8a912', trim: '#27437c', pants: '#27437c', shoes: '#3b6ea8', number: '1' }, km);
-  me.root.rotation.y = Math.PI; scene.add(me.root);
-  const opp = makeKid({ skin: '#dba079', hair: '#2a1d18', hairDark: '#120b09', shirt: '#f2f1ec', bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', cap: '#6a3aa8', shoes: '#c6473a', number: '5' }, km);
-  opp.root.position.z = CFG.OPP_Z; opp.root.scale.setScalar(1.12); scene.add(opp.root);
+  // 味方5人（黄）と相手5人（紫）。架空のチーム
+  const Y = { shirt: '#f2f1ec', bib: '#e8a912', trim: '#27437c', pants: '#27437c', shoes: '#3b6ea8' }, P = { shirt: '#f2f1ec', bib: '#6a3aa8', trim: '#3a2a52', pants: '#2c3444', shoes: '#c6473a' };
+  const add = (o, k = 1) => { const q = makeKid(o, km); q.root.scale.setScalar(k); scene.add(q.root, q.skin); return q; }, far = mobile ? .45 : .7;
+  const mates = [add({ ...Y, skin: '#e8b48f', hair: '#33221b', hairDark: '#170e0b', number: '1' }),
+    add({ ...Y, skin: '#dba27c', hair: '#241a17', hairDark: '#0e0908', style: 'short', number: '2', lod: far }, 1.05), add({ ...Y, skin: '#efc3a2', hair: '#4a3020', hairDark: '#2a1a10', style: 'bob', number: '3', lod: far }, .96),
+    add({ ...Y, skin: '#c98e68', hair: '#1d1512', hairDark: '#0b0706', style: 'short', number: '4', lod: far }, 1.02), add({ ...Y, skin: '#e6b590', hair: '#2b1d17', hairDark: '#140c09', cap: '#e8a912', number: '5', lod: far }, .99)];
+  const opps = [add({ ...P, skin: '#dba079', hair: '#2a1d18', hairDark: '#120b09', cap: '#6a3aa8', number: '5', lod: far }, 1.12), add({ ...P, skin: '#e9b993', hair: '#3a271d', hairDark: '#1c110c', number: '7', lod: far }, 1.07),
+    add({ ...P, skin: '#c48a64', hair: '#1a1311', hairDark: '#0a0605', style: 'short', number: '8', lod: far }, 1.15), add({ ...P, skin: '#e2ad86', hair: '#2d1f19', hairDark: '#130c0a', style: 'bob', number: '2', lod: far }, 1.05), add({ ...P, skin: '#d59c74', hair: '#241915', hairDark: '#0f0908', style: 'short', number: '9', lod: far }, 1.1)];
+  const kids = [...mates, ...opps];
 
   // 球：ゴムの細かい凹凸と、はぎ目
   const R = .14, skinT = canvasTex(512, 256, (g, w, h) => {
@@ -126,7 +131,7 @@ export function createWorld(canvas, mobile) {
   const soft = (a) => canvasTex(64, 64, (g, w) => { const l = g.createRadialGradient(32, 32, 1, 32, 32, 31); l.addColorStop(0, `rgba(48,30,18,${a})`); l.addColorStop(.5, `rgba(48,30,18,${a * .6})`); l.addColorStop(1, 'rgba(48,30,18,0)'); g.fillStyle = l; g.fillRect(0, 0, w, w); });
   const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadow = (sz, y, a) => { const m = new T.Mesh(flat, new T.MeshBasicMaterial({ map: soft(a), transparent: true, depthWrite: false })); m.scale.setScalar(sz); m.position.y = y; scene.add(m); return m; };
   // 足元の陰り。球の真下の影は、位置が分かるように濃くする
-  const shMe = shadow(.75, .012, .5), shOpp = shadow(.8, .012, .5), shBall = shadow(.5, .016, .95);
+  const feet = new T.InstancedMesh(flat, new T.MeshBasicMaterial({ map: soft(.5), transparent: true, depthWrite: false }), kids.length); feet.frustumCulled = false; scene.add(feet); let footS = .75; const shBall = shadow(.5, .016, .95);
 
   const ringG = new T.RingGeometry(.955, 1, 48).rotateX(-Math.PI / 2), ringT = new T.RingGeometry(.86, 1, 40).rotateX(-Math.PI / 2);
   const mk = (g, c, o) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, fog: false, toneMapped: false })); m.position.y = .022; m.visible = false; scene.add(m); return m; };
@@ -144,23 +149,23 @@ export function createWorld(canvas, mobile) {
     fragmentShader: 'varying vec2 v;void main(){vec2 p=gl_PointCoord*2.-1.;float a=atan(p.y,p.x),r=length(p)*(1.+.13*sin(a*3.+v.y)+.08*sin(a*7.-v.y*2.));float k=smoothstep(1.,.1,r)*v.x;if(k<.004)discard;gl_FragColor=vec4(mix(vec3(.80,.68,.52),vec3(.95,.86,.71),.5-p.y*.5),k);}' });
   const dust = new T.Points(dg, dm); dust.frustumCulled = false; dust.renderOrder = 4; scene.add(dust);
 
-  const W = {
-    T, r, scene, cam, me, opp, ball: b, ghost, spot, ring, R,
+  const M = new T.Matrix4(), W = {
+    T, r, scene, cam, mates, opps, kids, ball: b, ghost, spot, ring, R,
     burst(p, size) { burst.position.copy(p); burst.visible = true; burstT = 0; burstS = size; burst.material.rotation = Math.random() * 6; },
     dust(x, z, n, pow = 1) { for (let i = 0; i < n; i++) { const d = ds[di = (di + 1) % N], a = Math.random() * 6.28, v = (.9 + Math.random() * 2) * pow; Object.assign(d, { m: .6 + Math.random() * .8, x: x + Math.cos(a) * .12, y: .05, z: z + Math.sin(a) * .12, u: Math.cos(a) * v, v: .3 + Math.random() * 1.1 * pow, w: Math.sin(a) * v, s: .16 + Math.random() * .22, r: Math.random() * 6 }); d.l = d.m; } },
     fx(dt) {
       for (let i = 0; i < N; i++) { const d = ds[i]; if (d.l > 0) { d.l -= dt; const k = Math.exp(-dt * 3.6); d.u = d.u * k + .12 * dt; d.w *= k; d.v *= k; d.x += d.u * dt; d.y += d.v * dt; d.z += d.w * dt; dp[i * 3] = d.x; dp[i * 3 + 1] = d.y; dp[i * 3 + 2] = d.z; } const u = d.l > 0 ? 1 - d.l / d.m : 1; dq[i * 3] = d.l > 0 ? d.s * (1 + u * 2.6) : 0; dq[i * 3 + 1] = Math.pow(1 - u, 1.4) * .72; dq[i * 3 + 2] = d.r || 0; }
       dg.attributes.position.needsUpdate = dg.attributes.q.needsUpdate = true;
       if (burst.visible) { burstT += dt / .16; if (burstT >= 1) burst.visible = false; burst.scale.setScalar(burstS * (.5 + .5 * Math.sqrt(burstT))); burst.material.opacity = 1 - burstT; }
-      shMe.position.x = me.root.position.x; shMe.position.z = me.root.position.z; shOpp.position.x = opp.root.position.x; shOpp.position.z = opp.root.position.z;
+      kids.forEach((k, i) => { const q = k.root.visible ? footS * k.root.scale.x : 0; feet.setMatrixAt(i, M.makeScale(q, 1, q).setPosition(k.root.position.x, .012, k.root.position.z)); }); feet.instanceMatrix.needsUpdate = true;
       shBall.visible = b.visible; shBall.position.x = b.position.x; shBall.position.z = b.position.z; const h = Math.max(0, b.position.y - R); shBall.scale.setScalar(.44 + h * .16); shBall.material.opacity = 1 / (1 + h * .3);
       dome.rotation.y = Math.PI + Math.sin(performance.now() / 90000) * .05;
     },
     // 重い端末では影を先に止め、足元の陰りだけにする
-    lighten() { if (W.dpr > 1.01) W.dpr = Math.max(1, W.dpr - .25); else if (sun.castShadow) { sun.castShadow = false; shMe.scale.setScalar(1); shOpp.scale.setScalar(1.05); } else if (W.dpr > CFG.DPR_MIN) W.dpr = CFG.DPR_MIN; else return; W.resize(); },
+    lighten() { if (W.dpr > 1.01) W.dpr = Math.max(1, W.dpr - .25); else if (sun.castShadow) { sun.castShadow = false; footS = 1.05; } else if (W.dpr > CFG.DPR_MIN) W.dpr = CFG.DPR_MIN; else return; W.resize(); },
     dpr: Math.min(devicePixelRatio || 1, mobile ? CFG.DPR_MOBILE : CFG.DPR_DESKTOP),
     resize() { const w = innerWidth, h = innerHeight; r.setPixelRatio(W.dpr); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dm.uniforms.h.value = h * W.dpr * 1.05; },
-    render() { r.render(scene, cam); },
+    render() { for (const k of kids) k.near = k.root.position.distanceTo(cam.position) < 6; r.render(scene, cam); },
   };
   W.resize(); W.fx(0);
   return W;

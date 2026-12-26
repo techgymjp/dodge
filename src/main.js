@@ -23,9 +23,10 @@ let input, wordT;
 const ui = {
   word(k, cls = '', sub) { const e = $('word'); e.className = ''; e.children[0].textContent = L[k]; e.children[1].textContent = sub ? L[sub] || sub : ''; void e.offsetWidth; e.className = 'go ' + cls; clearTimeout(wordT); wordT = setTimeout(() => { e.className = ''; }, 900); },
   hint(k) { const e = $('hint'); e.className = k ? 'on ' + k : ''; if (k) e.lastElementChild.textContent = L[k]; },
-  hud(g) { $('hc').textContent = g.caught; $('hh').textContent = g.hits; $('pips').innerHTML = Array.from({ length: CFG.BALLS }, (_, i) => `<li class="${g.log[i] || (i === g.n ? 'now' : '')}"></li>`).join(''); },
+  hud(g) { for (const [id, v] of [['hm', g.mine], ['ho', g.theirs]]) { const e = $(id); if (e.textContent !== String(v)) { e.textContent = v; e.className = ''; void e.offsetWidth; e.className = 'up'; } } },
+  time(s) { const e = $('ht'); e.textContent = s; e.className = s <= CFG.HURRY ? 'hurry' : ''; },
   rearm() { input.rearm(); },
-  over(g) { ui.hint(null); $('rc').textContent = g.caught; $('rh').textContent = g.hits; $('rb').textContent = g.best > 1 ? streakText() : ''; body.className = 'result'; $('result').hidden = false; },
+  over(g) { ui.hint(null); $('rw').textContent = L[g.result]; $('rm').textContent = g.mine; $('ro').textContent = g.theirs; $('rs').textContent = seconds(g.solo); $('rb').textContent = g.best > 1 ? streakText() : ''; body.className = 'result'; $('result').hidden = false; },
 };
 
 const world = createWorld($('c'), mobile), game = new Game(world, ui);
@@ -47,10 +48,11 @@ const showMute = () => $('mute').setAttribute('aria-pressed', muted);
 $('mute').onclick = () => { unlock(); toggleMute(); showMute(); play('tap'); }; showMute();
 
 // シェア
+const seconds = s => { try { return new Intl.NumberFormat(lang, { style: 'unit', unit: 'second', unitDisplay: 'short', maximumFractionDigits: 0 }).format(Math.round(s)); } catch { return Math.round(s) + 's'; } };
 const streakText = () => `${L.perfect} ×${game.best}`;
 let toastT; const toast = s => { const e = $('toast'); e.textContent = s; e.className = 'on'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, 1800); };
 $('share').onclick = async () => {
-  const text = `${L.title} - ${L.sub}\n${L.caught} ${game.caught}/${CFG.BALLS}  ${L.hits} ${game.hits}${game.best > 1 ? '\n' + streakText() : ''}\n#techgym`;
+  const text = `${L.title} - ${L.sub}\n${L[game.result]} ${game.mine}-${game.theirs}\n${L.solo} ${seconds(game.solo)}${game.best > 1 ? '\n' + streakText() : ''}\n#techgym`;
   if (navigator.share) { try { await navigator.share({ text, url: CFG.URL }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const all = `${text}\n${CFG.URL}`;
   try { await navigator.clipboard.writeText(all); }

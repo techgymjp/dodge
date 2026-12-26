@@ -1,7 +1,18 @@
 // 手ざわりの調整はすべてこのファイルで行う。時間は秒、距離はメートル。
 export const CFG = {
   URL: 'https://techgymjp.github.io/dodge/',
-  BALLS: 10,
+  // 試合
+  TIME: 40,               // 制限時間（顔を映す間と、止まる間は進まない）
+  HURRY: 10,              // 残りこの秒数から曲が速くなる
+  EASY_PACE: [1.16, 1.06],// 最初の2球はまっすぐで、少し遅い
+  TYPE_RATE: { straight: 0.42, arch: 0.32, low: 0.26 },
+  MATE_HIT: 0.28,         // 味方が投げて当てる確率（1人の時）
+  MATE_HIT_ADD: 0.07,     // 味方が1人増えるごとに上がる分
+  MATE_PASS: 0.42, MATE_WIND: 0.3,
+  CUT_HIT: 0.6,           // 当たった相手の顔を映す長さ（最初の2人だけ）
+  CUT_BACK: 0.95,         // 戻る味方の「よっしゃ！」を映す長さ
+  CUT_ME: 1.0,            // 当てられた自分の顔を映す長さ
+  RUN: 7.5,               // 走って戻る速さ
 
   // 球の種類。time=届くまでの時間、perfect/early/late=受ける判定の幅、hump=山の高さ、y=届く高さ（顔には届かせない）
   BALL: {
@@ -9,19 +20,16 @@ export const CFG = {
     arch:     { time: 1.45, perfect: 0.075, early: 0.18, late: 0.12, hump: 2.3,  y: 0.95 },
     low:      { time: 0.86, perfect: 0.030, early: 0.07, late: 0.05, hump: 0.05, y: 0.28 },
   },
-  SPEED_UP: 0.022,        // 1球ごとに届く時間が縮む割合
-  FIRST: ['straight', 'straight', 'arch', 'low'], // 最初に見せる順番
-  REST: ['straight', 'straight', 'arch', 'arch', 'low', 'low'], // 残りは混ぜる
+  SPEED_UP: 0.02,        // 1球ごとに届く時間が縮む割合
 
   // かけひき（球の番号は0から）
   FAKE_FROM: 4,           // 5球目から見せかけの構えが混ざる
-  FAKES: 3,               // 1試合に混ぜる回数
+  FAKE_RATE: 0.3,         // 混ざる割合
   FAKE_LEFT: 0.52,        // 本当の構えに変わってから投げるまで
   FAKE_WIND: 1.45,
   VARY_FROM: 3,           // 4球目から緩急がつく
   WIND_VARY: [0.8, 1, 1.35],      // 構えの長さの倍率
   PACE_VARY: [0.85, 1, 1, 1.14],  // 届くまでの時間の倍率
-  LAST_PACE: 0.84,        // 最後の1球は速い
 
   // ぴったりを続けた時のごほうび（よけても途切れない）
   STREAK_STOP: 0.03,      // 続くほど止める長さが増える
@@ -29,7 +37,7 @@ export const CFG = {
   STREAK_MAX: 5,
 
   BGM_VOL: 0.34,
-  BGM_LAST_RATE: 1.07,    // 残り3球で曲が速くなる
+  BGM_LAST_RATE: 1.07,    // 時間が少ないと曲が速くなる
 
   // 受けた瞬間の手ごたえ
   STOP_PERFECT: 0.15,     // ぴったりの時に画面を止める長さ
@@ -61,19 +69,19 @@ export const CFG = {
   THROW_SLOW_AT: 2.2,
   THROW_LIMIT: 3.2,       // 持ちすぎると自動で投げる
   PERFECT_BOOST: 1.25,    // ぴったり受けた次の1球
-  AIM_ASSIST: 0.7,        // 0=なし 1=必ず相手へ
+  AIM_ASSIST: 0.82,        // 0=なし 1=必ず相手へ
   AIM_RANGE: 2.4,
   RELEASE: 0.12,          // はじいてから手を離すまで
   HIT_RADIUS: 0.58,
 
-  CLOSEUP: 1.55,          // 当たった人の顔を映す長さ
-
   // 相手
-  WINDUP: 1.05,
+  WINDUP: 1.0,
   READY: 0.55,
   OPP_REACT: 0.34,
   OPP_RUN: 2.7,
-  OPP_Z: -8.5,
+  OPP_REACT_DOWN: 0.02,   // 1人減るごとに、相手の反応が速くなる
+  OPP_Z: -8.3,            // 投げる人が立つ位置
+  SIDE_RADIUS: 0.36,      // 狙っていない相手に当たる幅
 
   // 端末への負荷
   DPR_MOBILE: 1.5,
