@@ -131,7 +131,7 @@ Bola reta, bola alta, bola baixa e bola com efeito. Os ombros de quem joga mostr
 ■ Enfrente cinco times
 Cada time ataca de um jeito: bolas rápidas, efeito ou fintas.
 
-■ Desafio do dia
+■ Sufoco do dia
 Todo mundo joga a mesma cena, uma vez por dia. Compartilhe o resultado e compare com os amigos.
 
 ■ E mais
