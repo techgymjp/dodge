@@ -1,5 +1,7 @@
 // 音は起動時にすべて作り終える（通信もデコードも遊んでいる間は起きない）
-let ctx, master;
+import { CFG } from './config.js';
+import { renderBgm } from './bgm.js';
+let ctx, master, bgmGain, bgmBuf, bgm;
 const buf = {};
 export let muted = false;
 try { muted = localStorage.getItem('dodge.mute') === '1'; } catch {}
@@ -33,6 +35,7 @@ const recipes = {
     [659, 784, 1047].forEach((f, i) => { const s = t - .09 - i * .075; if (s > 0) v += (Math.sin(s * f * TAU) + .3 * Math.sin(s * f * 2 * TAU)) * Math.exp(-s * 9) * .2; });
     return v; }; }],
   whistle: [0.5, () => { const a = noise(.6); return t => { const e = Math.min(1, t * 60) * Math.min(1, (.5 - t) * 14); return (Math.sin(TAU * 2350 * t + 5 * Math.sin(TAU * 32 * t)) * .22 + a() * .05) * e; }; }],
+  chime: [0.6, () => t => [1047, 2094, 3141].reduce((v, f, i) => v + Math.sin(TAU * f * t) * Math.exp(-t * (7 + i * 5)) * [.3, .12, .06][i], 0) * Math.min(1, t * 400)],
   tap: [0.09, () => t => Math.sin(TAU * 620 * t) * Math.exp(-t * 60) * .35],
 };
 let SR = 44100;
@@ -48,6 +51,8 @@ export function loadAudio() {
       for (let i = 0; i < n; i++) d[i] = Math.tanh(f(i / SR) * 1.2) * Math.min(1, (n - i) / 200);
       buf[k] = b;
     }
+    bgmGain = ctx.createGain(); bgmGain.gain.value = CFG.BGM_VOL; bgmGain.connect(master);
+    const d = renderBgm(22050); bgmBuf = ctx.createBuffer(1, d.length, 22050); bgmBuf.getChannelData(0).set(d);
   } catch { ctx = null; } // 音が使えない環境でも遊べるようにする
 }
 export const loadedSounds = () => Object.keys(buf).length;
@@ -58,6 +63,17 @@ export function play(name, vol = 1, rate = 1) {
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = buf[name]; s.playbackRate.value = rate; g.gain.value = vol;
   s.connect(g); g.connect(master); s.start();
+}
+export function music(restart) {
+  if (!ctx || !bgmBuf || (bgm && !restart)) return;
+  if (bgm) bgm.stop();
+  bgm = ctx.createBufferSource(); bgm.buffer = bgmBuf; bgm.loop = true; bgm.connect(bgmGain); bgm.start();
+}
+export function musicRate(r) { if (bgm) bgm.playbackRate.setTargetAtTime(r, ctx.currentTime, .15); }
+// 受けた瞬間は曲を引っ込めて、「ガシッ」だけを聞かせる
+export function duck(sec) {
+  if (!bgmGain) return; const g = bgmGain.gain, t = ctx.currentTime;
+  g.cancelScheduledValues(t); g.setTargetAtTime(CFG.BGM_VOL * .08, t, .008); g.setTargetAtTime(CFG.BGM_VOL, t + sec, .14);
 }
 export function toggleMute() {
   muted = !muted;

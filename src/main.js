@@ -1,6 +1,6 @@
 import { CFG } from './config.js';
 import { L, LANGS, lang, setLang, detect } from './i18n.js';
-import { loadAudio, unlock, sleep, play, toggleMute, muted } from './audio.js';
+import { loadAudio, unlock, sleep, play, toggleMute, muted, music } from './audio.js';
 import { bindInput } from './input.js';
 import { createWorld } from './world.js';
 import { Game } from './game.js';
@@ -21,11 +21,11 @@ applyLang(detect());
 // 画面表示
 let input, wordT;
 const ui = {
-  word(k, cls = '', sub) { const e = $('word'); e.className = ''; e.children[0].textContent = L[k]; e.children[1].textContent = sub ? L[sub] : ''; void e.offsetWidth; e.className = 'go ' + cls; clearTimeout(wordT); wordT = setTimeout(() => { e.className = ''; }, 900); },
+  word(k, cls = '', sub) { const e = $('word'); e.className = ''; e.children[0].textContent = L[k]; e.children[1].textContent = sub ? L[sub] || sub : ''; void e.offsetWidth; e.className = 'go ' + cls; clearTimeout(wordT); wordT = setTimeout(() => { e.className = ''; }, 900); },
   hint(k) { const e = $('hint'); e.className = k ? 'on ' + k : ''; if (k) e.lastElementChild.textContent = L[k]; },
   hud(g) { $('hc').textContent = g.caught; $('hh').textContent = g.hits; $('pips').innerHTML = Array.from({ length: CFG.BALLS }, (_, i) => `<li class="${g.log[i] || (i === g.n ? 'now' : '')}"></li>`).join(''); },
   rearm() { input.rearm(); },
-  over(g) { ui.hint(null); $('rc').textContent = g.caught; $('rh').textContent = g.hits; body.className = 'result'; $('result').hidden = false; },
+  over(g) { ui.hint(null); $('rc').textContent = g.caught; $('rh').textContent = g.hits; $('rb').textContent = g.best > 1 ? streakText() : ''; body.className = 'result'; $('result').hidden = false; },
 };
 
 const world = createWorld($('c'), mobile), game = new Game(world, ui);
@@ -47,9 +47,10 @@ const showMute = () => $('mute').setAttribute('aria-pressed', muted);
 $('mute').onclick = () => { unlock(); toggleMute(); showMute(); play('tap'); }; showMute();
 
 // シェア
+const streakText = () => `${L.perfect} ×${game.best}`;
 let toastT; const toast = s => { const e = $('toast'); e.textContent = s; e.className = 'on'; clearTimeout(toastT); toastT = setTimeout(() => { e.className = ''; }, 1800); };
 $('share').onclick = async () => {
-  const text = `${L.title} - ${L.sub}\n${L.caught} ${game.caught}/${CFG.BALLS}  ${L.hits} ${game.hits}\n#techgym`;
+  const text = `${L.title} - ${L.sub}\n${L.caught} ${game.caught}/${CFG.BALLS}  ${L.hits} ${game.hits}${game.best > 1 ? '\n' + streakText() : ''}\n#techgym`;
   if (navigator.share) { try { await navigator.share({ text, url: CFG.URL }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const all = `${text}\n${CFG.URL}`;
   try { await navigator.clipboard.writeText(all); }
@@ -58,6 +59,7 @@ $('share').onclick = async () => {
 };
 
 addEventListener('pointerdown', unlock, true);
+addEventListener('click', () => { unlock(); music(false); }, true); // 最初の操作で曲を始める
 document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else { last = performance.now(); unlock(); } });
 addEventListener('resize', () => world.resize());
 
@@ -70,7 +72,7 @@ function frame(now) {
   if (mobile && gap < (game.active() ? 12 : 28)) return; // 遊んでいる時は60、それ以外は30コマまで
   last = now;
   game.update(Math.min(.05, gap / 1000), now); world.render();
-  if (game.active() && gap < 200) { sum += gap; if (++cnt === 50) { if (sum / cnt > 21 && world.dpr > CFG.DPR_MIN) { world.dpr = Math.max(CFG.DPR_MIN, world.dpr - .25); world.resize(); } sum = cnt = 0; } }
+  if (game.active() && gap < 200) { sum += gap; if (++cnt === 50) { if (sum / cnt > 21) world.lighten(); sum = cnt = 0; } }
 }
 requestAnimationFrame(frame);
 window.__dodge = { game, world }; // 動作確認用

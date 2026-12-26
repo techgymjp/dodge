@@ -1,16 +1,16 @@
 import { CFG } from './config.js';
-import { play } from './audio.js';
+import { play, duck, music, musicRate } from './audio.js';
 
 const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const HOME_X = -.3, BALL_X = .16, HAND_Z = -.5;
+const HOME_X = -.28, BALL_X = .02, HAND_Z = -.5;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const buzz = ms => { try { navigator.vibrate?.(ms); } catch {} };
 
 // 構え。両肩を結ぶ線で球の高さが分かる：水平=まっすぐ、球の側が下=山なり、球の側が上=足元
 const WIND = {
-  straight: { uz: 0, rz: -1.55, lz: 1.55, uy: -.12 },
-  arch: { uz: .5, rz: -1.5, lz: 1.5, ux: -.12, uy: -.12 },
-  low: { uz: -.5, rz: -1.75, lz: 1.35, ux: .1, uy: -.12 },
+  straight: { uz: 0, rz: -1.55, lz: 1.5, uy: -.12, er: .1, el: .1, c: .3, sp: .2 },
+  arch: { uz: .5, rz: -1.45, lz: 1.5, ux: -.12, uy: -.12, er: .1, el: .1, c: .45, sp: .2 },
+  low: { uz: -.5, rz: -1.75, lz: 1.35, ux: .05, uy: -.12, er: .1, el: .1, c: .3, sp: .2 },
 };
 
 export class Game {
@@ -22,8 +22,16 @@ export class Game {
   home() { this.state = 'idle'; this.w.spot.visible = this.w.ring.visible = false; this.resetMe(); this.w.opp.root.position.x = 0; this.w.opp.target = {}; this.w.ball.visible = true; }
   resetMe() { this.mode = 'stand'; this.modeAt = -9; this.pressAt = null; this.lock = 0; this.slide = 0; this.mx = HOME_X; }
   start() {
-    this.queue = [...CFG.FIRST, ...shuffle([...CFG.REST])].slice(0, CFG.BALLS); this.n = 0; this.caught = 0; this.hits = 0; this.log = []; this.resetMe();
+    this.queue = [...CFG.FIRST, ...shuffle([...CFG.REST])].slice(0, CFG.BALLS); this.n = 0; this.caught = 0; this.hits = 0; this.log = []; this.streak = 0; this.best = 0; this.resetMe(); this.plan(); music(true); musicRate(1);
     this.ui.hud(this); play('whistle'); this.go('ready', .5);
+  }
+  // 見せかけの構えと緩急を、試合ごとに決めておく
+  plan() {
+    const pick = a => a[Math.floor(Math.random() * a.length)], F = CFG.FAKE_FROM, fakes = shuffle(Array.from({ length: CFG.BALLS - F }, (_, i) => i + F)).slice(0, CFG.FAKES);
+    this.acts = this.queue.map((type, i) => {
+      const fake = fakes.includes(i) ? pick(['straight', 'arch', 'low'].filter(k => k !== type)) : null, v = i >= CFG.VARY_FROM;
+      return { type, fake, wind: CFG.WINDUP * (fake ? CFG.FAKE_WIND : v ? pick(CFG.WIND_VARY) : 1), pace: i === CFG.BALLS - 1 ? CFG.LAST_PACE : v ? pick(CFG.PACE_VARY) : 1 };
+    });
   }
   go(s, extra = 0) { this.state = s; this.at = this.t; this.extra = extra; }
   get el() { return this.t - this.at; }
@@ -56,19 +64,19 @@ export class Game {
 
   // ---- 受けた ----
   take(perfect) {
-    const W = this.w; this.perfect = perfect; this.caught++; this.mode = 'hug'; this.modeAt = this.t; this.pressAt = null; this.lock = 0; this.mx = HOME_X;
-    this.stop = perfect ? CFG.STOP_PERFECT : CFG.STOP_CATCH; this.shake = perfect ? 1 : .45; this.focus = perfect ? 1 : .5; this.slide = perfect ? CFG.SLIDE : CFG.SLIDE * .4;
-    this.hugPose(1); W.ball.getWorldPosition(this.v); W.burst(this.v, perfect ? 2.1 : 1.2);
-    W.dust(HOME_X, .1, perfect ? CFG.DUST : 9, perfect ? 1.35 : .8);
-    play(perfect ? 'catch' : 'grab'); buzz(perfect ? 45 : 20);
-    this.ui.word(perfect ? 'perfect' : 'catchW', perfect ? 'big' : ''); this.ui.hud(this);
+    const W = this.w; this.perfect = perfect; this.streak = perfect ? Math.min(99, this.streak + 1) : 0; this.best = Math.max(this.best, this.streak); const sk = perfect ? Math.min(CFG.STREAK_MAX, this.streak) - 1 : 0; this.caught++; this.mode = 'hug'; this.modeAt = this.t; this.pressAt = null; this.lock = 0; this.mx = HOME_X;
+    this.stop = perfect ? CFG.STOP_PERFECT + CFG.STREAK_STOP * sk : CFG.STOP_CATCH; duck(this.stop + (perfect ? .22 : .05)); this.shake = perfect ? 1 : .45; this.focus = perfect ? 1 : .5; this.slide = perfect ? CFG.SLIDE : CFG.SLIDE * .4;
+    this.hugPose(1); W.ball.getWorldPosition(this.v); W.burst(this.v, perfect ? 2.1 + sk * .4 : 1.2);
+    W.dust(HOME_X, .1, perfect ? CFG.DUST + sk * 7 : 9, perfect ? 1.35 + sk * .15 : .8);
+    play(perfect ? 'catch' : 'grab'); if (sk) play('chime', .8, 2 ** ([0, 0, 4, 7, 12][sk] / 12)); buzz(perfect ? 45 : 20);
+    this.ui.word(perfect ? 'perfect' : 'catchW', perfect ? 'big' : '', sk ? '×' + this.streak : null); this.ui.hud(this);
     this.go('hold'); this.ui.rearm(); this.ui.hint(this.hits < 2 ? 'aim' : null);
     W.spot.visible = W.ring.visible = false;
   }
   hugPose(k) {
-    const m = this.w.me, t = { rx: -1.35, rz: .5, lx: -1.35, lz: -.5, ux: .22, sp: .22, y: -.05, kr: -.25, kl: .3 }; m.target = t;
+    const m = this.w.me, t = { rx: -.75, rz: .16, lx: -.75, lz: -.16, e: 1.05, ux: .16, sp: .2, c: .6, kr: -.3, kl: .3 }; m.target = t;
     if (k === 1) { m.pose(1, 40); m.root.rotation.y = Math.PI - .75; }
-    this.w.ball.position.set(this.mx + .44, .8, m.root.position.z - .36);
+    this.w.ball.position.set(this.mx + .29, .96, m.root.position.z - .31);
   }
 
   // ---- 投げ返す ----
@@ -76,17 +84,17 @@ export class Game {
     const W = this.w, o = W.opp.root.position; let x = o.x;
     if (dy < 0) { // はじいた向きを、画面の上で相手の位置まで延ばす
       const P = p => { this.v.copy(p).project(W.cam); return [(this.v.x + 1) * innerWidth / 2, (1 - this.v.y) * innerHeight / 2]; };
-      const s = P(W.ball.position), q = P(this.a.set(o.x, .8, o.z)), q1 = P(this.a.set(o.x + 1, .8, o.z));
+      const s = P(W.ball.position), q = P(this.a.set(o.x, .95, o.z)), q1 = P(this.a.set(o.x + 1, .95, o.z));
       const px = s[0] + dx / dy * (q[1] - s[1]), d = (px - q[0]) / (q1[0] - q[0]);
       x = o.x + clamp(Math.abs(d) < CFG.AIM_RANGE ? d * (1 - CFG.AIM_ASSIST) : d, -4, 4);
     }
     const k = clamp((this.el - CFG.THROW_FAST_UNTIL) / (CFG.THROW_SLOW_AT - CFG.THROW_FAST_UNTIL), 0, 1);
-    this.speed = lerp(CFG.THROW_FAST, CFG.THROW_SLOW, k) * (this.perfect ? CFG.PERFECT_BOOST : 1);
+    this.speed = lerp(CFG.THROW_FAST, CFG.THROW_SLOW, k) * (this.perfect ? CFG.PERFECT_BOOST + CFG.STREAK_BOOST * (Math.min(CFG.STREAK_MAX, this.streak) - 1) : 1);
     this.aimX = x; this.released = false; this.mode = 'throw'; this.modeAt = this.t; this.ui.hint(null); this.go('throw');
     this.run = o.x >= x ? 1 : -1; if (Math.abs(o.x + this.run) > 2) this.run *= -1;
   }
 
-  finish(kind) { this.log.push(kind); this.n++; this.ui.hud(this); this.w.spot.visible = this.w.ring.visible = false; this.go('after'); }
+  finish(kind) { if (kind === 'hit' || kind === 'drop') this.streak = 0; this.log.push(kind); this.n++; this.ui.hud(this); this.w.spot.visible = this.w.ring.visible = false; this.go('after'); }
 
   // ---- 毎フレーム ----
   update(real, now = performance.now()) {
@@ -96,15 +104,16 @@ export class Game {
     this.w.fx(dt || real * .18); // 止まっている間も砂だけは少し動く
 
     switch (this.state) {
-      case 'idle': b.position.set(.42, .19, -.9); opp.target = { rz: -.3, lz: 2.4 + Math.sin(this.t * 7) * .35, y: Math.abs(Math.sin(this.t * 3)) * .05 }; break;
+      case 'idle': b.position.set(.36, .14, -.7); opp.target = { lz: 2.3, el: .5 + Math.sin(this.t * 8) * .4, lx: -.2 }; break;
       case 'ready':
-        opp.target = { rx: -1.1, rz: .25, lx: -1.1, lz: -.25, y: Math.abs(Math.sin(this.t * 6)) * .05 }; this.oppHold(); opp.root.position.x += -opp.root.position.x * Math.min(1, dt * 7);
-        if (el > CFG.READY + this.extra) { this.type = this.queue[this.n]; this.go('wind'); }
+        opp.target = { rx: -.7, rz: .12, lx: -.7, lz: -.12, e: 1.1, c: .15 + Math.sin(this.t * 6) * .06, sp: .1 }; this.oppHold(); opp.root.position.x += -opp.root.position.x * Math.min(1, dt * 7);
+        if (el > CFG.READY + this.extra) { this.act = this.acts[this.n]; this.type = this.act.type; this.turned = false; if (this.n === CFG.BALLS - 3) musicRate(CFG.BGM_LAST_RATE); this.go('wind'); }
         break;
       case 'wind': {
-        opp.target = { ...WIND[this.type], kl: -.5, kr: .25, y: 0 }; this.oppHold(); opp.root.position.x *= Math.exp(-dt * 7);
-        if (el > CFG.WINDUP) {
-          const c = this.c = CFG.BALL[this.type]; this.p0.copy(b.position); this.dur = c.time * (1 - CFG.SPEED_UP * this.n); this.T = this.t + this.dur;
+        const real = !this.act.fake || el > this.act.wind - CFG.FAKE_LEFT; if (this.act.fake && real && !this.turned) { this.turned = true; play('step'); W.dust(opp.root.position.x, CFG.OPP_Z, 4, .5); }
+        opp.target = { ...WIND[real ? this.type : this.act.fake], kl: -.55, kr: .35 }; this.oppHold(); opp.root.position.x *= Math.exp(-dt * 7);
+        if (el > this.act.wind) {
+          const c = this.c = CFG.BALL[this.type]; this.p0.copy(b.position); this.dur = c.time * this.act.pace * (1 - CFG.SPEED_UP * this.n); this.T = this.t + this.dur;
           this.a.set(BALL_X, c.y, HAND_Z); this.end = this.a.clone(); play('whoosh', 1, this.type === 'arch' ? .7 : 1.05); W.dust(opp.root.position.x, CFG.OPP_Z, 6, .7);
           W.spot.visible = W.ring.visible = true; W.spot.position.x = W.ring.position.x = BALL_X; W.spot.position.z = W.ring.position.z = HAND_Z; W.spot.scale.setScalar(.3);
           if (this.n === 0) this.ui.hint('press'); this.go('fly');
@@ -114,33 +123,33 @@ export class Game {
       case 'fly': this.fly(dt); break;
       case 'pop': {
         this.vel.y -= CFG.POP_GRAVITY * dt; b.position.addScaledVector(this.vel, dt); b.rotation.x += dt * 9;
-        me.target = { rx: -2.3, rz: .15, lx: -2.3, lz: -.15, ux: -.15, sp: .15 };
+        me.target = { rx: -2.2, rz: .12, lx: -2.2, lz: -.12, e: .45, ux: -.12, sp: .15 };
         if (b.position.y < W.R) { b.position.y = W.R; this.vel.set(.9, 1.6, -.4); play('bounce'); W.dust(b.position.x, b.position.z, 6, .6); this.ui.word('drop'); this.mode = 'stand'; this.free = true; this.finish('drop'); }
         break;
       }
       case 'hold':
-        opp.root.position.x = Math.sin(el * 2.6) * .7; opp.target = { rx: -.9, rz: -.5, lx: -.9, lz: .5, y: Math.abs(Math.sin(el * 11)) * .07, kr: Math.sin(el * 11) * .4, kl: -Math.sin(el * 11) * .4 };
+        opp.root.position.x = Math.sin(el * 2.6) * .7; opp.target = { rx: -.5, rz: -.4, lx: -.5, lz: .4, e: 1, c: .4, sp: .16, kr: Math.sin(el * 11) * .35, kl: -Math.sin(el * 11) * .35 };
         if (el > CFG.THROW_LIMIT) this.throwBack(0, 0);
         break;
       case 'throw': this.throwing(dt); break;
       case 'after':
-        this.loose(dt); if (this.oppHit) opp.target = { rz: -2.5, lz: 2.5, y: Math.abs(Math.sin(el * 8)) * .16 * Math.max(0, 1 - el) };
-        else opp.target = { y: Math.abs(Math.sin(this.t * 6)) * .03 };
-        if (el > 1.05) { this.oppHit = false; if (this.n >= CFG.BALLS) { this.state = 'over'; play('whistle', 1, .92); this.mode = 'stand'; this.ui.over(this); } else { b.visible = true; this.go('ready'); } }
+        this.loose(dt); if (this.oppHit) opp.target = { rz: -.7, lz: .7, e: .6, ux: -.22 * Math.max(0, 1 - el * 1.6), c: .25, kr: .2 };
+        else opp.target = { c: .1 };
+        if (el > 1.05) { this.oppHit = false; if (this.n >= CFG.BALLS) { this.state = 'over'; play('whistle', 1, .92); musicRate(1); this.mode = 'stand'; this.ui.over(this); } else { b.visible = true; this.go('ready'); } }
         break;
-      case 'over': opp.target = { rz: -.3, lz: 2.4 + Math.sin(this.t * 7) * .35 }; this.loose(dt); break;
+      case 'over': opp.target = { lz: 2.3, el: .5 + Math.sin(this.t * 8) * .4, lx: -.2 }; this.loose(dt); break;
     }
     this.moveMe(dt); opp.pose(dt, this.state === 'throw' || this.state === 'after' ? 16 : 9); if (this.state === 'ready' || this.state === 'wind') this.oppHold();
     this.camera(real, dt);
   }
   oppHold() {
     const o = this.w.opp, b = this.w.ball; o.root.updateMatrixWorld(true);
-    if (this.state === 'ready') { b.position.set(o.root.position.x, .82 * 1.18, CFG.OPP_Z + .5); return; }
+    if (this.state === 'ready') { b.position.set(o.root.position.x, .99 * 1.12, CFG.OPP_Z + .47); return; }
     o.armR.hand.getWorldPosition(this.v); b.position.lerp(this.v, Math.min(1, this.el * 6));
   }
   fly(dt) {
     const W = this.w, b = W.ball, t = this.t, T = this.T, c = this.c, u = 1 - (T - t) / this.dur;
-    W.opp.target = { rx: -1.7 * (1 - Math.min(1, u * 1.4)), rz: .2, lz: .5, ux: .4 * (1 - u), kr: -.4 * (1 - u) };
+    b.rotation.z += dt * 3; W.opp.target = { rx: -1.5 * (1 - Math.min(1, u * 1.6)), rz: .25, lz: .5, lx: .4 * (1 - u), er: .2, ux: .5 * (1 - u), uy: .5 * (1 - u), c: .35, kl: -.5 * (1 - u), kr: .4 * (1 - u) };
     W.ring.scale.setScalar(.3 + Math.max(0, 1 - u) * 1.5); W.ring.material.opacity = clamp(u * 3, 0, .95);
     b.rotation.x += dt * 14;
     const put = q => { b.position.lerpVectors(this.p0, this.end, q); b.position.y += 4 * c.hump * q * (1 - q); };
@@ -158,28 +167,28 @@ export class Game {
         if (t < this.pressAt + CFG.SWIPE_GRACE) return; // はじきかどうかを見分けている
         this.ui.hint(null);
         if (Math.abs(e) <= c.perfect) return this.take(true);
-        this.stop = CFG.STOP_FUMBLE; this.vel.set(.25, CFG.POP_UP, -.35); b.position.y = Math.max(.85, c.y); play('fumble'); buzz(12); W.burst(b.position, .9); W.dust(HOME_X, 0, 5, .6);
+        this.stop = CFG.STOP_FUMBLE; this.vel.set(.25, CFG.POP_UP, -.35); b.position.y = Math.max(.95, c.y); play('fumble'); buzz(12); W.burst(b.position, .9); W.dust(HOME_X, 0, 5, .6);
         this.ui.word('fumble', '', e < 0 ? 'early' : 'late'); W.spot.visible = W.ring.visible = false; this.pressAt = null; this.lock = 0; this.mode = 'pop'; this.go('pop'); return;
       }
     }
     if (t - T > c.late || (this.pressAt !== null && this.pressAt < T - c.early)) {
       
-      this.ui.hint(null); this.vel.set((Math.random() - .3) * 1.2, 3.4, -2.2); this.free = true; W.me.poyon(.32); play('poyon'); buzz(20); W.dust(this.mx, .1, 7, .7);
+      this.ui.hint(null); this.vel.set((Math.random() - .3) * 1.2, 3.4, -2.2); this.free = true; W.me.poyon(.09); play('poyon'); buzz(20); W.dust(this.mx, .1, 7, .7);
       this.ui.word('hitme', '', this.pressAt !== null ? 'early' : null); this.mode = 'stand'; this.lock = 0; this.finish('hit');
     }
   }
   throwing(dt) {
     const W = this.w, b = W.ball, o = W.opp, el = this.el;
     if (!this.released) {
-      if (el < .1) { this.w.ball.position.set(this.mx + .45, 1.0 + el * 3, .15); return; }
-      this.released = true; this.p0.copy(b.position); this.end = this.a.set(this.aimX, .82, CFG.OPP_Z).clone(); this.dur = this.p0.distanceTo(this.end) / this.speed; this.t0 = this.t; play('throw', 1, clamp(this.speed / 22, .7, 1.4)); W.dust(this.mx, 0, 7, .9);
+      if (el < .1) return; // 球は手についている
+      this.released = true; this.p0.copy(b.position); this.end = this.a.set(this.aimX, 1.0, CFG.OPP_Z + .1).clone(); this.dur = this.p0.distanceTo(this.end) / this.speed; this.t0 = this.t; play('throw', 1, clamp(this.speed / 22, .7, 1.4)); W.dust(this.mx, 0, 7, .9);
     }
-    const s = this.t - this.t0, u = s / this.dur; b.position.lerpVectors(this.p0, this.end, u); b.position.y += 1.6 / this.speed * 4 * u * (1 - u) * 2; b.rotation.x -= dt * 25;
-    if (s > CFG.OPP_REACT) { o.root.position.x += this.run * CFG.OPP_RUN * dt; o.target = { bz: -this.run * .3, rz: -1, lz: 1, kr: Math.sin(s * 25) * .7, kl: -Math.sin(s * 25) * .7 }; }
+    const s = this.t - this.t0, u = s / this.dur; b.position.lerpVectors(this.p0, this.end, u); b.position.y += 1.6 / this.speed * 4 * u * (1 - u) * 2; b.rotation.x -= dt * 25; if (this.perfect && dt) W.dust(b.position.x, b.position.z, this.streak > 1 ? 2 : 1, .45); // 速い球が砂を巻き上げる
+    if (s > CFG.OPP_REACT) { o.root.position.x += this.run * CFG.OPP_RUN * dt; o.target = { bz: -this.run * .3, rz: -1, lz: 1, e: .8, c: .35, sp: .25, kr: Math.sin(s * 22) * .5, kl: -Math.sin(s * 22) * .5 }; }
     if (u >= 1) {
       this.free = true;
       if (Math.abs(b.position.x - o.root.position.x) < CFG.HIT_RADIUS) {
-        this.hits++; this.oppHit = true; this.stop = CFG.STOP_HIT; this.shake = .5; o.poyon(.36); this.v.copy(b.position); W.burst(this.v, 2.4); W.dust(o.root.position.x, CFG.OPP_Z, 14, 1.1);
+        this.hits++; this.oppHit = true; this.stop = CFG.STOP_HIT; this.shake = .5; o.poyon(.13); this.v.copy(b.position); W.burst(this.v, 2.4); W.dust(o.root.position.x, CFG.OPP_Z, 14, 1.1);
         this.vel.set((b.position.x - o.root.position.x) * 3, 4.2, 3); play('hit'); buzz(30); this.ui.word('hit', 'big'); this.finish('score');
       } else { this.vel.subVectors(this.end, this.p0).normalize().multiplyScalar(this.speed); this.ui.word('miss'); this.finish('catch'); }
     }
@@ -191,17 +200,21 @@ export class Game {
     if (b.position.z > 4) b.visible = false;
   }
   moveMe(dt) {
-    const W = this.w, m = W.me, t = this.t, k = t - this.modeAt; let x = HOME_X, yaw = Math.PI, tg = { rx: -.75, rz: -.3, lx: -.75, lz: .3, ux: .12, sp: .14, y: -.03 + Math.abs(Math.sin(t * 5)) * .025 };
-    if (this.state === 'idle') tg = { rz: -.25, lz: .25, y: Math.abs(Math.sin(t * 2.4)) * .03 };
-    if (this.mode === 'catch') { tg = { rx: -1.45, rz: .28, lx: -1.45, lz: -.28, ux: .2, sp: .22, y: -.06 }; if (t > this.lock) { this.mode = 'stand'; this.pressAt = null; } }
-    else if (this.mode === 'dodge') { if (k < CFG.DODGE_TO) x = HOME_X + this.dir * CFG.DODGE_DIST + (this.dir > 0 ? .25 : 0); else if (t > this.lock) this.mode = 'stand'; tg = { bz: this.dir * .42 * Math.max(0, 1 - k * 2.2), rz: -1.5, lz: 1.5, sp: .35, y: k < .22 ? Math.sin(k / .22 * Math.PI) * .22 : 0 }; }
-    else if (this.mode === 'hug') { yaw = Math.PI - .75; const q = clamp(k / .3, 0, 1); if (k < .28) tg = m.target; else tg = { rx: -2.7, rz: -.35, lx: -1.5, lz: .1, ux: -.12, uy: -.3, sp: .2, kr: .3, kl: -.3 }; W.ball.position.set(this.mx + .44, lerp(.8, 1.32, q * q), m.root.position.z + lerp(-.36, .05, q)); }
-    else if (this.mode === 'throw') { tg = k < .1 ? { rx: -2.9, rz: -.2, lx: -1.5, ux: -.25, kl: -.6 } : { rx: -.5, rz: .4, lx: .4, ux: .55, kr: .5, kl: -.4 }; if (k > .55) this.mode = 'stand'; }
+    const W = this.w, m = W.me, t = this.t, k = t - this.modeAt; let x = HOME_X, yaw = Math.PI, tg = { rx: -.45, rz: -.22, lx: -.45, lz: .22, e: .95, ux: .08, sp: .17, c: .42 + Math.sin(t * 5) * .05 };
+    if (this.state === 'idle') tg = { rz: -.14, lz: .14, e: .3, sp: .08, c: .08 };
+    if (this.mode === 'catch') { const low = this.type === 'low'; tg = { rx: -1.05, rz: .12, lx: -1.05, lz: -.12, e: low ? .2 : .5, uy: -.5, ux: low ? .75 : .08, sp: .2, c: low ? 1.05 : .55 }; if (t > this.lock) { this.mode = 'stand'; this.pressAt = null; } }
+    else if (this.mode === 'dodge') { if (k < CFG.DODGE_TO) x = HOME_X + this.dir * CFG.DODGE_DIST + (this.dir > 0 ? .25 : 0); else if (t > this.lock) this.mode = 'stand'; tg = { bz: this.dir * .42 * Math.max(0, 1 - k * 2.2), rz: -.9, lz: .9, e: .7, sp: .32, c: k < .1 ? .15 : .5, y: k < .24 ? Math.sin(k / .24 * Math.PI) * .13 : 0 }; }
+    else if (this.mode === 'hug') { yaw = Math.PI - .75; const q = clamp(k / .3, 0, 1); if (k < .28) tg = m.target; else tg = { rx: -1.9, rz: -.75, er: 1.15, lx: -1.2, lz: .1, el: .3, ux: -.08, uy: -.35, sp: .2, c: .4, kr: .35, kl: -.3 }; }
+    else if (this.mode === 'throw') { tg = k < .1 ? { rx: -2.5, rz: -.4, er: .9, lx: -1.2, el: .3, ux: -.1, uy: -.4, c: .35, kr: .4, kl: -.6 } : { rx: -.7, rz: .4, er: .2, lx: .5, ux: .5, uy: .55, c: .5, kr: .5, kl: -.55 }; if (k > .55) this.mode = 'stand'; }
     this.mx += (x - this.mx) * (1 - Math.exp(-dt * (this.mode === 'dodge' ? 17 : 9)));
     if (this.mode !== 'hug') this.slide *= Math.exp(-dt * 4);
     const z = this.mode === 'hug' ? this.slide * (1 - Math.exp(-k * 11)) : this.slide;
     if (this.mode === 'hug' && this.perfect && k < .22 && dt && Math.random() < .7) W.dust(this.mx, z, 1, .5);
-    m.root.position.set(this.mx, 0, z); m.root.rotation.y += (yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 12)); m.target = tg; m.pose(dt, this.mode === 'dodge' || this.mode === 'catch' ? 30 : 17);
+    m.root.position.set(this.mx, 0, z); m.root.rotation.y += (yaw - m.root.rotation.y) * (1 - Math.exp(-dt * 12)); m.target = tg; m.pose(dt, this.mode === 'dodge' || this.mode === 'catch' || this.mode === 'throw' ? 30 : 17);
+    if (this.mode === 'hug' || (this.mode === 'throw' && !this.released)) { // 胸で受け、そのまま利き手へ持ち替える
+      m.root.updateMatrixWorld(true); m.armR.hand.getWorldPosition(this.v); const q = this.mode === 'throw' ? 1 : clamp((k - .2) / .2, 0, 1);
+      W.ball.position.set(this.mx + .29, .96, m.root.position.z - .31).lerp(this.v, q * q * (3 - 2 * q));
+    }
   }
   camera(real, dt) {
     const W = this.w, c = W.cam, wind = this.state === 'wind'; this.zoom += ((wind ? 1 : 0) - this.zoom) * Math.min(1, real * 4);

@@ -5,13 +5,31 @@ export const CFG = {
 
   // 球の種類。time=届くまでの時間、perfect/early/late=受ける判定の幅、hump=山の高さ、y=届く高さ（顔には届かせない）
   BALL: {
-    straight: { time: 0.92, perfect: 0.055, early: 0.14, late: 0.10, hump: 0.25, y: 0.72 },
-    arch:     { time: 1.45, perfect: 0.075, early: 0.18, late: 0.12, hump: 2.3,  y: 0.74 },
-    low:      { time: 0.86, perfect: 0.030, early: 0.07, late: 0.05, hump: 0.05, y: 0.24 },
+    straight: { time: 0.92, perfect: 0.055, early: 0.14, late: 0.10, hump: 0.22, y: 0.93 },
+    arch:     { time: 1.45, perfect: 0.075, early: 0.18, late: 0.12, hump: 2.3,  y: 0.95 },
+    low:      { time: 0.86, perfect: 0.030, early: 0.07, late: 0.05, hump: 0.05, y: 0.28 },
   },
   SPEED_UP: 0.022,        // 1球ごとに届く時間が縮む割合
   FIRST: ['straight', 'straight', 'arch', 'low'], // 最初に見せる順番
   REST: ['straight', 'straight', 'arch', 'arch', 'low', 'low'], // 残りは混ぜる
+
+  // かけひき（球の番号は0から）
+  FAKE_FROM: 4,           // 5球目から見せかけの構えが混ざる
+  FAKES: 3,               // 1試合に混ぜる回数
+  FAKE_LEFT: 0.52,        // 本当の構えに変わってから投げるまで
+  FAKE_WIND: 1.45,
+  VARY_FROM: 3,           // 4球目から緩急がつく
+  WIND_VARY: [0.8, 1, 1.35],      // 構えの長さの倍率
+  PACE_VARY: [0.85, 1, 1, 1.14],  // 届くまでの時間の倍率
+  LAST_PACE: 0.84,        // 最後の1球は速い
+
+  // ぴったりを続けた時のごほうび（よけても途切れない）
+  STREAK_STOP: 0.03,      // 続くほど止める長さが増える
+  STREAK_BOOST: 0.08,     // 続くほど投げ返しが速くなる
+  STREAK_MAX: 5,
+
+  BGM_VOL: 0.34,
+  BGM_LAST_RATE: 1.07,    // 残り3球で曲が速くなる
 
   // 受けた瞬間の手ごたえ
   STOP_PERFECT: 0.15,     // ぴったりの時に画面を止める長さ
@@ -45,7 +63,7 @@ export const CFG = {
   PERFECT_BOOST: 1.25,    // ぴったり受けた次の1球
   AIM_ASSIST: 0.7,        // 0=なし 1=必ず相手へ
   AIM_RANGE: 2.4,
-  HIT_RADIUS: 0.62,
+  HIT_RADIUS: 0.58,
 
   // 相手
   WINDUP: 1.05,
