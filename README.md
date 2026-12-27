@@ -37,7 +37,7 @@ https://techgymjp.github.io/dodge/
 2. `main` なら Release `android-latest` の `dodge.apk` を差し替える
 3. Secrets に署名鍵（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）があれば、本番広告で署名付き AAB を作り Artifact に上げる
 
-AdMob に登録したら、アプリ ID を `android/app/src/main/res/values/strings.xml` の `admob_app_id` に、広告ユニット ID を `src/ads.js` の `production` に入れます。いまはアプリ ID が Google 公式のテスト用で、本番の広告ユニットは空です（空の種類は出ません）。
+AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` の `admob_app_id`、本番の広告ユニット ID は `src/ads.js` の `production` にあります（空の種類は出ません）。
 
 アイコンの元画像は `assets/`、ストア用の画像と紹介文は `docs/store/` にあります。
 
