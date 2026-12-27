@@ -5,7 +5,7 @@ const UNITS = {
     // Google 公式のテスト用広告ユニット
     test: { interstitial: 'ca-app-pub-3940256099942544/1033173712', rewarded: 'ca-app-pub-3940256099942544/5224354917', banner: 'ca-app-pub-3940256099942544/6300978111' },
     // 本番の広告ユニット。空の種類は、本番ビルドでは出さない
-    production: { interstitial: '', rewarded: '', banner: 'ca-app-pub-6411535997477460/8695550416' },
+    production: { interstitial: 'ca-app-pub-6411535997477460/4857900267', rewarded: '', banner: 'ca-app-pub-6411535997477460/8695550416' },
   },
 };
 const RETRY_MS = 20000; // 読み込みに失敗したら、少し待って再挑戦する
