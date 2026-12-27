@@ -89,3 +89,13 @@ kbd{font:700 14px/1 system-ui;display:inline-block;padding:7px 10px;margin-inlin
 #teams i{flex:none;width:50px;height:50px;border-radius:15px;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:900;font-size:24px;background:var(--c)}
 #teams b{display:block;font-size:19px;font-weight:900}#teams span{flex:1;min-width:0;font-size:15px}#teams svg{flex:none;width:28px}
 #teams .now{background:var(--yel)}#teams :disabled{opacity:.5;box-shadow:none;cursor:default}
+
+/* 横画面のスマホ。ボタンは下に横1列で並べ、顔を映す間の文字は足元へ下げる */
+@media(orientation:landscape) and (max-height:560px){
+#title nav,#result nav{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:center;width:min(660px,94vw)}
+#title nav>button,#result nav>button{min-height:52px;padding:5px 10px;font-size:17px;line-height:1.2}
+#title{padding:calc(var(--st) + 62px) 12px calc(var(--sb) + 18px)}#result{padding:calc(var(--st) + 10px) 12px calc(var(--sb) + 14px)}
+h1 small{margin-top:8px}.total h2{font-size:40px}.solo{margin-top:7px}#rb{margin-top:3px;font-size:19px}
+#word.low{top:auto;bottom:calc(var(--sb) + 16px)}#word.big b{font-size:clamp(42px,14vw,72px)}
+#pause{gap:14px}
+}

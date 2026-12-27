@@ -36,9 +36,11 @@ const ui = {
   intro(g) { document.documentElement.style.setProperty('--opp', g.team.bib); if (g.daily) ui.word('daily', 'intro', `1 - ${g.theirs}`, 1700); else ui.word('t' + g.teamNo, 'intro', 'd' + g.teamNo, 1700); },
   rearm() { input.rearm(); },
   canRedo: g => Ads.canReward && !g.daily && g.redos < CFG.REDO_MAX,
+  // live は、まだ終わっていない印
+  keep(g, live = true) { const p = load('daily', {}), day = g.daily.seed; save('daily', { ...g.progress(), day, days: p.day === day ? p.days || 1 : p.day === day - 1 ? (p.days || 0) + 1 : 1, live }); },
   over(g, again) {
     ui.hint(null); const d = g.daily, win = g.result === 'win', last = CFG.TEAMS.length - 1; document.documentElement.style.setProperty('--opp', g.team.bib);
-    if (d && !again) { const p = load('daily', {}); save('daily', { day: d.seed, days: p.day === d.seed - 1 ? (p.days || 0) + 1 : 1, mine: g.mine, theirs: g.theirs, solo: g.solo, best: g.best, log: g.log }); }
+    if (d && !again) ui.keep(g, false);
     if (!d && win) save('won', Math.max(load('won', 0), g.teamNo + 1));
     $('rw').textContent = win && !d && g.teamNo === last ? L.clear : L[g.result]; $('rm').textContent = g.mine; $('ro').textContent = g.theirs; $('rs').textContent = seconds(g.solo);
     $('rb').textContent = d ? `${L.days} ${load('daily', {}).days || 1}` : [g.best > 1 && streakText(), g.redos && redoText()].filter(Boolean).join(' / ');
@@ -78,10 +80,10 @@ $('start').onclick = () => { if (!load('won', 0)) return begin({ team: 0 }); pla
 $('pback').onclick = () => { play('tap'); $('pick').hidden = true; };
 $('again').onclick = () => begin({ team: next });
 $('daily').onclick = () => { // 1日1回。遊んだあとは、その日の結果を見せる
-  const n = today(), p = load('daily', {}), daily = dailyScene(n); if (p.day !== n) return begin({ daily });
+  const n = today(), p = load('daily', {}), daily = dailyScene(n); if (p.day !== n || p.live) return begin({ daily, from: p.day === n ? p : null });
   play('tap'); $('title').hidden = true; game.recall({ ...p, daily });
 };
-const mark = () => $('daily').classList.toggle('new', load('daily', {}).day !== today()); mark();
+const mark = () => { const p = load('daily', {}); $('daily').classList.toggle('new', p.day !== today() || !!p.live); }; mark();
 const toTitle = () => { $('result').hidden = true; $('title').hidden = false; body.className = 'title'; mark(); game.home(); };
 $('home').onclick = () => { play('tap'); withAd(toTitle); };
 

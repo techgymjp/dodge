@@ -51,9 +51,20 @@ export class Game {
   }
   home() { this.state = 'idle'; this.w.spot.visible = this.w.ring.visible = false; this.resetMe(); this.cut = null; this.free = false; this.settled = false; this.w.ball.visible = true; this.lineup(); this.solitude(false); musicRate(1); }
   resetMe() { this.mode = 'stand'; this.modeAt = -9; this.pressAt = null; this.lock = 0; this.slide = 0; this.mx = HOME_X; }
-  start({ team = 0, daily = null } = {}) {
+  start({ team = 0, daily = null, from = null } = {}) {
     this.seed = Math.random() * 2 ** 30 | 0; this.redos = 0; this.daily = daily; this.setTeam(daily ? daily.team : team); this.resetMe(); this.lineup(daily ? daily.theirs : 5); this.cut = null; this.n = 0; this.caught = 0; this.hits = 0; this.log = []; this.streak = 0; this.best = 0; this.solo = 0; this.clock = this.time = daily ? daily.time : CFG.TIME; this.shown = -1; this.result = null; this.lastRear = -9; this.rears = this.spins = 0; this.beat = .9;
-    this.ui.hud(this); this.ui.time(this.clock); this.ui.hint(null); this.ui.intro(this); music(true); musicRate(1); play('whistle'); this.w.ball.position.set(HOME_X, .9, .2); this.toReady(.9);
+    this.ui.hud(this); this.ui.time(this.clock); this.ui.hint(null); this.ui.intro(this); music(true); musicRate(1); play('whistle'); this.w.ball.position.set(HOME_X, .9, .2); if (from) this.resume(from); else this.toReady(.9);
+  }
+  // 「今日のピンチ」の途中経過。1球が決まるたびに残し、読み込み直しても、その続きから始める
+  progress() {
+    const { n, clock, solo, lastRear, rears, spins, streak, best, caught, hits } = this, last = this.log.at(-1), out = (last === 'hit' || last === 'drop') && this.clock > 0 && this.state !== 'over'; // このあと交代で1人減る
+    return { n, clock, solo, lastRear, rears, spins, streak, best, caught, hits, log: this.log, mine: this.mine - (out && !this.lost ? 1 : 0), theirs: this.theirs, mate: last === 'safe' && !this.back && this.infield.length > 0 };
+  }
+  resume({ mine, theirs, mate, log, n, clock, solo, lastRear, rears, spins, streak, best, caught, hits }) {
+    Object.assign(this, { n, clock, solo, lastRear, rears, spins, streak, best, caught, hits, log: [...log] }); this.lineup(theirs); this.lost = !mine;
+    this.mates.forEach((a, i) => { if (i && i < mine) { a.out = false; a.home = i - 1; a.slot = IN_SLOT[i - 1]; a.kid.root.position.set(a.slot[0], 0, a.slot[1]); a.kid.root.rotation.y = a.yaw = Math.PI; } });
+    this.ui.hud(this); this.ui.time(this.shown = Math.ceil(clock));
+    if (!mine || !theirs || clock <= 0) this.gameOver(); else if (mate) this.mateBall(); else this.toReady(.9);
   }
   // 前に遊んだ「今日のピンチ」の結果をもう一度見せる
   recall(r) {
@@ -164,14 +175,14 @@ export class Game {
       this.hitOpp.out = true; const back = this.mates.filter(a => a.out && a !== this.self)[0]; this.comer = back || null; const win = !this.alive.length, A = win ? 1.1 : this.hits <= 2 || !back ? CFG.CUT_HIT : 0;
       this.cutAt = [.16, .16 + A, .16 + A + (back && !win ? CFG.CUT_BACK : 0)]; if (back) { back.out = false; const used = this.infield.filter(a => a !== back).map(a => a.home); back.home = [0, 1, 2, 3].find(i => !used.includes(i)) ?? 0; }
     }
-    this.go('after');
+    this.go('after'); if (this.daily) this.ui.keep(this);
   }
   // 1球が終わったあと、次に何が起きるか
   after() {
     const el = this.el, last = this.log.at(-1), W = this.w, side = x => (x < 0 ? -1 : 1) * 4.9;
     if (last === 'score') {
       const [a, b, c] = this.cutAt, k = this.comer; this.cut = el < a ? null : el < b ? 'opp' : el < c ? 'mate' : null;
-      if (k && !this.called && el >= b) { this.called = true; this.ui.word('yell', 'big'); play('back'); this.ui.hud(this); }
+      if (k && !this.called && el >= b) { this.called = true; this.ui.word('yell', 'big low'); play('back'); this.ui.hud(this); }
       if (k && !k.path.length && !k.going && el >= b + .38) { k.going = true; const s = side(k.kid.root.position.x); k.slot = IN_SLOT[k.home]; k.path = [[s, -12.2], [s, -3.6], k.slot]; }
       if (el < c) return; if (k) k.going = false; this.called = false; this.ui.hud(this);
       const h = this.hitOpp, s = side(h.kid.root.position.x); h.back = true; h.slot = REAR_SLOT[this.opps.filter(o => o.back).length - 1]; h.path = [[s, h.kid.root.position.z + 1], [s, 4.4], h.slot]; h.leave = true; // 当たった相手は、こちらの後ろの外野へ回る
@@ -350,7 +361,7 @@ export class Game {
     if (t - T > c.late || (this.pressAt !== null && this.pressAt < T - c.early)) {
       
       this.ui.hint(null); this.vel.set(-1.4 - Math.random() * .6, 3, -.7 * s); this.free = true; const m = this.self.kid; m.poyon(.05); m.kick('ux', -7); m.kick('uy', 5); m.kick('hf', -1.5); play('poyon'); buzz(20); W.dust(this.mx, .1, 7, .7);
-      this.ui.word('hitme', '', this.pressAt !== null ? 'early' : this.curve && this.mode === 'dodge' ? 'spin' : 'out'); this.mode = 'stand'; this.lock = 0; this.finish('hit');
+      this.ui.word('hitme', 'low', this.pressAt !== null ? 'early' : this.curve && this.mode === 'dodge' ? 'spin' : 'out'); this.mode = 'stand'; this.lock = 0; this.finish('hit');
     }
   }
   throwing(dt) {
@@ -367,7 +378,7 @@ export class Game {
   }
   hitBy(a) {
     const W = this.w, b = W.ball, k = a.kid, o = k.root.position; this.hits++; this.hitOpp = a; this.free = true; this.stop = CFG.STOP_HIT; this.shake = .5; k.poyon(.06); k.kick('ux', -8); k.kick('uy', this.run * 5); k.kick('hf', -1.8); W.burst(b.position, 2.4); W.dust(o.x, o.z, 14, 1.1);
-    this.vel.set((b.position.x - o.x) * 3 - .8, 4.2, 1.5); play('hit'); buzz(30); this.ui.word('hit', 'big'); this.finish('score');
+    this.vel.set((b.position.x - o.x) * 3 - .8, 4.2, 1.5); play('hit'); buzz(30); this.ui.word('hit', 'big low'); this.finish('score');
   }
   loose(dt) { // 転がる球
     if (!this.free) return; const b = this.w.ball, R = this.w.R;
