@@ -10,4 +10,4 @@
 - プライバシーポリシー: 日本語 https://techgym.jp/privacy-policy/ ・英語 https://techgym.jp/privacy-policy-en/
 - ターゲットユーザー: 13 歳以上
 - 日本語以外の掲載文は、母語の人の確認がまだ
-- **商標は未確認。製品版の申請の前に確認する**
+- **商標: 日本（J-PlatPat）は未確認。製品版の申請の前に確認する**
