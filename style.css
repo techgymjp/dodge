@@ -50,6 +50,7 @@ h1 small{display:inline-block;margin-top:14px;font-size:clamp(18px,5.4vw,28px);-
 #hint.on{display:flex}#hint svg{width:26px;flex:none;display:none}#hint.aim svg{display:block;animation:up .5s infinite alternate}
 @keyframes up{to{transform:translateY(-5px)}}
 
+#store{align-self:flex-start;min-height:44px;display:inline-flex;align-items:center;color:inherit;font-weight:700;text-decoration:underline}
 #help,#pick{position:fixed;inset:0;background:var(--paper);overflow:auto;touch-action:pan-y;z-index:3}
 .sheet{max-width:560px;margin:auto;padding:calc(var(--st) + 24px) 20px calc(var(--sb) + 28px);display:grid;gap:16px}
 .sheet h2{font-size:30px;font-weight:900;line-height:1.2}.sheet h3{font-size:19px;font-weight:900;line-height:1.3}
