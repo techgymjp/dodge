@@ -119,9 +119,9 @@ Ads.plugin('App')?.addListener('backButton', () => {
   else if (game.state === 'redo') $('skip').click(); else Ads.plugin('App').exitApp();
 });
 $('how').onclick = () => { unlock(); play('tap'); $('help').hidden = false; $('help').scrollTop = 0; };
-const store = Object.assign(document.createElement('a'), { id: 'store', href: 'https://play.google.com/store/apps/details?id=jp.techgym.dodge', target: '_blank', rel: 'noopener' }); // @web-only
-$('help').querySelector('h2').after(store); // @web-only
-$('how').addEventListener('click', () => { store.textContent = lang === 'ja' ? 'Android アプリ（Google Play）' : 'Android · Google Play'; }); // @web-only
+const stores = [$('title').querySelector('nav'), $('help').querySelector('h2')].map(e => { const a = Object.assign(document.createElement('a'), { className: 'store', href: 'https://play.google.com/store/apps/details?id=jp.techgym.dodge', target: '_blank', rel: 'noopener' }); e.after(a); return a; }); // @web-only
+const storeText = () => stores.forEach(a => { a.textContent = lang === 'ja' ? 'Android アプリ（Google Play）' : 'Android · Google Play'; }); // @web-only
+storeText(); $('lang').addEventListener('change', storeText); // @web-only
 $('back').onclick = () => { play('tap'); withAd(() => { $('help').hidden = true; }); };
 const showMute = () => $('mute').setAttribute('aria-pressed', muted);
 $('mute').onclick = () => { unlock(); toggleMute(); showMute(); play('tap'); }; showMute();
